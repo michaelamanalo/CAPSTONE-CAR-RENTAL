@@ -125,7 +125,8 @@ The original forms are preserved separately. Normal customer entry uses Continue
 Auth links push routes; app-bar Back, Android Back, and the explicit Back to Login
 links pop the current screen. Returning to Login preserves its in-memory input
 without adding another Login route. These are local navigation flows; there are
-no guards, backend sessions, or protected routes. Continue opens the Home
+no protected booking routes. Batch 02 separately manages configured anonymous
+authentication. Continue opens the Home
 dashboard preview and does not represent an authenticated session.
 
 No approved registration schema or password policy was found in the repository.
@@ -167,8 +168,8 @@ during a demo visit; it receives a display flag, without owning the session.
 Exit Demo returns to Login and clears the identity. App-bar/Android Back also
 clears it; Home disposal clears it if the route or app is removed. Every new demo
 visit gets its own in-memory identity. Landing's Continue flow still opens Home
-without demo data or an Exit demo action. No global or persistent auth state is
-introduced.
+without demo data or an Exit demo action. Demo state stays route-scoped.
+Configured anonymous customer identity persists independently through the SDK.
 
 The button, entry handler, route handling, and Home demo display use `kDebugMode`.
 Creating a demo identity outside debug mode throws `UnsupportedError`; profile
@@ -369,8 +370,8 @@ in the app theme. Reserve top-level `data/models`, `data/repositories`, and
 otherwise. These unused locations are documented, not populated with placeholder
 classes or files.
 
-No database, backend APIs, stored credentials, authentication services, live rental
-operations, location services, messaging, SOS, or notifications are included. The
+Live rental database operations, location services, messaging, SOS and notifications
+remain future work. Configured anonymous authentication uses the SDK. The
 debug-only demo identity is fictional UI data with no backend access.
 
 ## Manual smoke check
@@ -420,3 +421,27 @@ docs/GPS_PROVIDER_REQUIREMENTS.md for security decisions and live prerequisites.
 Development Login now presents only credential-free demo continuation. The
 historical auth forms remain preserved separately for regression/development
 use. Normal customer entry continues through Landing > Continue.
+
+## Supabase anonymous authentication (Batch 02)
+
+Startup restores a configured customer session or establishes an anonymous
+identity once. Landing and Profile show status and controlled retry, with local
+preview available when configuration/authentication is unavailable. Normal
+Continue needs no email/password. Auth identity changes clear all local mock
+booking data and return navigation to Landing. Returning from Home clears
+visit-local bookings while preserving the SDK identity for later app launches.
+
+The default build makes no auth requests. Backend schema and web sources were
+unavailable on this branch, so public configuration plus explicit rollout
+approval must follow backend security review. See docs/SUPABASE_CONFIGURATION.md,
+docs/SUPABASE_SECURITY_AUDIT.md and docs/SUPABASE_BACKEND_HANDOFF.md.
+Supabase SDK persistence uses SharedPreferences. A separate nonsecret boolean
+prevents silent identity replacement, without storing credentials in app tables.
+The build adds the official supabase_flutter dependency, shared_preferences for
+this marker and http only for mocked SDK transport tests. Android INTERNET and
+generated native plugin registrations support the new dependency.
+
+Batch 02 verification passed 153 tests and clean analysis. Android debug
+compilation passed through direct Gradle with non-incremental/in-process Kotlin
+properties after default cross-drive cache failures. See BATCH_02_REPORT.md for
+the exact command, configuration limitations and pending device/live checks.

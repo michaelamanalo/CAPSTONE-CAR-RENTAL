@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../auth/customer_session.dart';
 import '../../auth/demo/demo_customer_session.dart';
+import '../../auth/customer_auth_scope.dart';
+import '../../auth/presentation/customer_auth_notice.dart';
 
 /// Presentation only: Home retains ownership of identity, navigation and cleanup.
 class CustomerProfileScreen extends StatelessWidget {
@@ -39,6 +41,7 @@ class CustomerProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final customer = kDebugMode ? demoSession?.customer : null;
+    final verifiedId = CustomerAuthScope.maybeOf(context)?.verifiedUserId;
     return SingleChildScrollView(
       key: const PageStorageKey('customer-profile'),
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -70,13 +73,20 @@ class CustomerProfileScreen extends StatelessWidget {
               _section(context, 'Account information', [
                 if (customer == null) ...[
                   Text(
-                    'Local preview session',
+                    verifiedId == null
+                        ? 'Local preview session'
+                        : 'Customer identity',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  const Text(
-                    'You are browsing without signing in. No authenticated account is active.',
-                  ),
-                  Text('Preview reference: ${session.displayReference}'),
+                  if (verifiedId == null)
+                    const Text(
+                      'You are browsing without signing in. No authenticated account is active.',
+                    ),
+                  if (verifiedId == null)
+                    Text('Preview reference: ${session.displayReference}')
+                  else
+                    Text('Authentication user ID: $verifiedId'),
+                  const CustomerAuthNotice(),
                 ] else ...[
                   const Align(
                     alignment: Alignment.centerLeft,

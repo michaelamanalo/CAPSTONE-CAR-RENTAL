@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/router/app_router.dart';
 import '../../../core/widgets/placeholder_page.dart';
+import '../../auth/presentation/customer_auth_notice.dart';
 
 class LandingScreen extends StatelessWidget {
   const LandingScreen({super.key});
@@ -15,6 +16,7 @@ class LandingScreen extends StatelessWidget {
       action: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const CustomerAuthNotice(),
           FilledButton(
             onPressed: () => Navigator.of(context).pushNamed(AppRouter.home),
             child: const Text('Continue'),

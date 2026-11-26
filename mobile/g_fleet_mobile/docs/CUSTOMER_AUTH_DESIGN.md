@@ -79,3 +79,25 @@ customer/staff policy review and tests, backend validation and idempotency,
 abuse thresholds and monitoring, and data retention/deletion. Confirm shop
 name/address/hours, staff verification, and lost-phone support with the client.
 Task 011 changed no provider settings, database policies or backend services.
+
+## Batch 02 implementation update
+CustomerAuthController and CustomerAuthRepository now implement the planned
+boundary. The configured official Supabase SDK supplies provider identity,
+session persistence/refresh and auth events. Default builds remain explicit
+preview until public configuration and backend rollout approval are supplied.
+See SUPABASE_CONFIGURATION.md for configuration, SDK storage limitations and
+recovery behavior. A project-scoped nonsecret history marker prevents silent
+identity replacement after a lost response or unusable stored session.
+
+Auth presentation carries only identity/status, with no tokens. SDK events
+change verified availability independently of the last known local booking
+owner. Temporary network errors retain same-owner local bookings but deny
+verified operations. Identity changes/sign-out clear bookings and reset all
+routes to Landing. Ordinary Home disposal still clears only the local booking
+visit, never signs out of Supabase. Debug demo data stays fictional and local.
+The full provider user ID is labeled separately in Profile and carries no
+privilege by itself. No production booking/GPS request is connected.
+
+A retry after definite rejection can attempt signup again. An ambiguous timeout
+or connection loss records possible account creation and permits restoration
+only, including after app restart. Recovery has no automatic replacement flow.
