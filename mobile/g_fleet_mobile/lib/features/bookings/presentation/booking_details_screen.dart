@@ -7,6 +7,7 @@ import '../data/booking_store.dart';
 import '../domain/rental_schedule.dart';
 import 'booking_scope.dart';
 import 'widgets/booking_page.dart';
+import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
@@ -146,6 +147,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
         const Text(
           'Mock data only. Not a real reservation, payment, approval, or vehicle handover.',
         ),
+        const Text(rentalShopArrangement),
+        const Text(rentalShopVisit),
         BookingSummary(draft: booking.draft, quote: booking.quote),
         Text('Category: ${booking.draft.vehicle.category}'),
         Text(

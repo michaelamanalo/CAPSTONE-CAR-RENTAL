@@ -36,9 +36,9 @@ abstract final class AppRouter {
             : null,
       );
     },
-    login: (_) => const LoginScreen(),
-    registration: (_) => const RegistrationScreen(),
-    forgotPassword: (_) => const ForgotPasswordScreen(),
+    if (kDebugMode) login: (_) => const LoginScreen(developmentOnly: true),
+    if (kDebugMode) registration: (_) => const RegistrationScreen(),
+    if (kDebugMode) forgotPassword: (_) => const ForgotPasswordScreen(),
     vehicleDetails: (context) {
       final arguments = ModalRoute.of(context)?.settings.arguments;
       if (arguments is! ({SampleVehicle vehicle, bool isDemo})) {

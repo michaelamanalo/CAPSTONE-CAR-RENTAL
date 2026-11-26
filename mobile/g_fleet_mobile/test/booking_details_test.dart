@@ -49,8 +49,6 @@ void main() {
           vehicle: sampleVehicles[1],
           pickup: DateTime(2040, 1, 2, 9, 30),
           returnAt: DateTime(2040, 1, 3, 15, 45),
-          pickupLocation: 'Sample branch B',
-          returnLocation: 'Sample branch A',
         ),
         visitId: store.visitId,
       );
@@ -65,12 +63,13 @@ void main() {
       expect(find.textContaining('9:30 AM'), findsOneWidget);
       expect(find.textContaining('January 3, 2040'), findsOneWidget);
       expect(find.textContaining('3:45 PM'), findsOneWidget);
+      expect(find.text('Pickup and return: Rental Shop.'), findsOneWidget);
       expect(
-        find.text('Pickup location (temporary): Sample branch B'),
+        find.textContaining('Visit Rental Shop in person'),
         findsOneWidget,
       );
       expect(
-        find.text('Return location (temporary): Sample branch A'),
+        find.textContaining('No online payment is collected'),
         findsOneWidget,
       );
       expect(find.text('Rental duration: 30h 15m'), findsOneWidget);

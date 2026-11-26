@@ -1,8 +1,12 @@
 # G-FLEET mobile
 
-Flutter frontend foundation, customer authentication UI, and sample vehicle
-dashboard and vehicle details for G-FLEET. Authentication services and backend
-integration are not implemented.
+Flutter customer prototype for browsing vehicles and creating local mock
+bookings for a single rental shop. From Landing, tap Continue to start a
+local preview session automatically and browse or book without credentials.
+Visit the shop for payment and vehicle handover. The app collects no online
+payments. See [Task 011](TASK_011_REPORT.md) for the workflow and checks, and
+[Customer authentication design](docs/CUSTOMER_AUTH_DESIGN.md) for the
+proposed production integration.
 
 ## Run and verify
 
@@ -20,8 +24,9 @@ flutter test
 For Android, configure the Android SDK and Java 17 as required by the existing
 Gradle setup. Use `flutter devices`, then `flutter run -d <device-id>` to select
 an Android 12 (API 31) emulator or connected device. Android build settings are
-unchanged. The owner confirmed Task 001 and Task 002 Android manual testing.
-Tasks 003 and 004 still need owner testing on that device.
+unchanged. The owner reported successful Android testing of the prior booking,
+auth UI, navigation and UI quality. The revised Task 011 flow still needs device
+verification.
 
 ## Architecture
 
@@ -35,6 +40,7 @@ lib/
   core/
     widgets/placeholder_page.dart   # Shared temporary screen layout
   features/
+    auth/customer_session.dart      # Visit-local identity and session boundary
     auth/demo/
       demo_customer_session.dart    # Debug-only, route-scoped fictional identity
     auth/presentation/
@@ -64,7 +70,7 @@ lib/
       data/booking_store.dart       # ChangeNotifier, Home-visit records and IDs
       presentation/
         booking_scope.dart          # App-owned store above Navigator
-        booking_form_screen.dart    # Schedule and temporary locations (Task 005)
+        booking_form_screen.dart    # Pickup and return schedule at one shop
         booking_review_screen.dart  # Edit, confirm locally, success (Task 006)
         my_bookings_screen.dart     # Live local booking list and empty state
         booking_details_screen.dart # ID lookup, stored quote, schedule indicator
@@ -99,11 +105,14 @@ or role checks. No routing or state-management dependency is needed for this
 small mobile-only flow. Reconsider `MaterialApp.router` with `go_router` when
 nested navigation or URL/deep-link requirements arrive.
 
-## Customer authentication UI (Task 002)
+## Development authentication UI (Task 002)
+
+In debug builds, Landing shows Development Login for credential-free demo access.
+The original forms are preserved separately. Normal customer entry uses Continue.
 
 | Route | Screen | Navigation |
 | --- | --- | --- |
-| `/` | Landing | Continue to Home; separate Login entry |
+| `/` | Landing | Continue to Home; Development Login in debug |
 | `/home` | Customer dashboard | Back to Landing (preview) or Login (demo) |
 | `/vehicle-details` | Selected sample vehicle | Back to the existing dashboard state |
 | `/booking-form` | Local booking inputs | Continue to Review; Back to Details |
@@ -169,7 +178,7 @@ Real Login/Registration submissions remain informational only. No real account,
 token, backend session, privileged role, or stored credential is created.
 
 To verify on the owner's Android device, run `flutter run -d 35a01127`, then
-Landing > Login > Continue as Demo Customer. Check DEMO across all tabs and
+Landing > Development Login > Continue as Demo Customer. Check DEMO across all tabs and
 Profile's identity details and Exit Demo,
 repeat using Android Back, then verify Landing > Continue has no DEMO indicator.
 If testing build modes manually, `flutter run --profile -d 35a01127` and
@@ -238,12 +247,15 @@ enter demo first, then apply these display settings on Details. See
 
 ## Booking form and confirmation (Tasks 005/006)
 
-The existing form collects pickup/return dates/times and explicitly temporary
-Sample branch A/B locations. Pickup must be future and return later than pickup.
+The form collects pickup and return dates and times. Both take place at the
+single Rental Shop. The shop name is temporary, and there are no location
+selectors. Pickup must be in the future and return later than pickup.
 Pricing remains centralized in RentalPricing: each started elapsed 24-hour period
 uses the sample daily rate, without extra fees. These are temporary assumptions,
 not approved business policies. Review reuses BookingSummary for the selected
-vehicle, schedule, locations, elapsed duration, billed days, and estimated PHP cost.
+vehicle, schedule, elapsed duration, billed days and estimated PHP cost.
+Review and confirmation explain the required shop visit and in-person payment
+and handover.
 Edit Booking or Back before confirming preserves the mounted form's values.
 
 GFleetApp owns BookingStore (ChangeNotifier), exposed by BookingScope above the
@@ -251,7 +263,7 @@ Navigator. Home starts a visit and clears its records on Back, removal, or Exit
 Demo; app disposal also clears the store. No data goes to device storage or a
 backend. There are no seeded reservations or customer credentials in the store.
 
-Confirm Mock Booking validates the schedule/locations again and saves an immutable
+Confirm Mock Booking validates the schedule again and saves an immutable
 LocalBooking snapshot with a stable MOCK-000001-style reference and Local mock
 status. Confirming the same draft object again returns its existing record without
 another notification. References increment during the app instance and are not
@@ -267,7 +279,7 @@ Only Profile shows the fictional demo identity and Exit Demo. Existing debug
 restrictions remain; Review/success use the shared compact DEMO chip. Guest
 preview can create local examples without implying authentication. See
 `TASK_006_REPORT.md` for checks/manual instructions and `BATCH_01_PROGRESS.md`
-for the saved completion checkpoint. Android testing remains pending.
+for the historical completion checkpoint.
 
 ## My Bookings (Task 007)
 
@@ -289,9 +301,8 @@ removing stale records/references. Existing Home-visit and demo-exit
 cleanup remain unchanged; re-entry is empty. Guest preview invents no identity,
 and demo identity stays Profile-only with the existing DEMO chip/debug gates.
 
-See TASK_007_REPORT.md for actual results and the Android 12 checklist. Physical
-Android testing for Tasks 005–009 remains pending owner verification; the combined
-checklist is in BATCH_01_REPORT.md.
+See TASK_007_REPORT.md for the original results. The current Android checklist
+is in TASK_011_REPORT.md.
 
 ## Booking Details (Task 008)
 
@@ -302,7 +313,7 @@ and cleared records display Booking Unavailable with a safe Back action. Both
 app-bar and Android Back preserve the existing Bookings tab, records and scroll.
 
 Details shows reference, make/model/category, Local mock status, both schedules
-and temporary locations, stored elapsed duration/billed days/total, illustrative
+and the single shop arrangement, stored elapsed duration/billed days/total, illustrative
 daily rate, and a non-reservation disclaimer. BookingSummary now accepts an
 optional stored RentalQuote; Details and saved Review success pass that snapshot,
 while the existing form retains its original pricing behavior.
@@ -320,24 +331,21 @@ DEMO stays debug-only on Details; name/email/Exit Demo remain Profile-only. No
 pricing rules, real status transitions, backend calls or dependencies were added.
 See TASK_008_REPORT.md for results, limits and the deferred Android checklist.
 
-## Customer Profile (Task 009)
+## Customer Profile (Tasks 009 and 011)
 
-Profile distinguishes guest preview from the existing debug-only demo session.
-Guests see no invented identity and can open the existing Login or Registration
-screens. Those actions end the preview Home visit and clear its local bookings;
-Registration keeps Login underneath for Back navigation. No hidden Home or second
-session owner remains. Repeated queued navigation callbacks leave only once.
+Normal Profile shows a local preview reference automatically generated for the
+current Home visit and explains that no authenticated account is active. The
+reference is display-only, resets with the visit, and may repeat across app
+restarts. Profile offers My Bookings and guidance to speak with shop staff.
+Development Login and Registration remain accessible through the debug entry.
 
-Demo Profile shows Alex Demo, customer@example.invalid, the temporary-account
-notice and Exit Demo. Exit clears identity and local bookings and returns to
-Login; re-entry starts empty. DEMO remains visible across customer screens while
-identity stays Profile-only. Existing debug gates and auth behavior are unchanged.
+Demo Profile retains the established fictional identity and Exit Demo. Exit
+clears identity and local bookings and returns to Login. The existing DEMO
+indicator stays visible during the demo visit. My Bookings switches tabs
+without losing the catalog query, category or scroll position.
 
-My Bookings selects the existing tab, preserving catalog query/category/scroll.
-Settings and support are explicitly unavailable, with no persistence or services.
-The scrollable layout and guest auth entry are tested at 320x568 with 2x text in
-both themes. AuthLayout's brand text now uses Flexible to avoid the previously
-documented overflow. See TASK_009_REPORT.md and BATCH_01_REPORT.md for handoff.
+Profile and the development auth entry retain 320x568 and 2x-text coverage in
+both themes. See TASK_011_REPORT.md for current results.
 
 ## Adding future features
 
@@ -361,8 +369,8 @@ in the app theme. Reserve top-level `data/models`, `data/repositories`, and
 otherwise. These unused locations are documented, not populated with placeholder
 classes or files.
 
-No database, backend APIs, stored credentials, authentication services, rental
-logic, location services, messaging, SOS, or notifications are included. The
+No database, backend APIs, stored credentials, authentication services, live rental
+operations, location services, messaging, SOS, or notifications are included. The
 debug-only demo identity is fictional UI data with no backend access.
 
 ## Manual smoke check
@@ -372,7 +380,7 @@ debug-only demo identity is fictional UI data with no backend access.
 3. Use the app-bar Back arrow, then repeat using Android Back; both return home
    to the welcome screen.
 4. Change the device between light and dark mode and confirm both screens follow.
-5. From Landing, tap Login. Submit empty fields, then an invalid email. Check
+5. From debug Landing, tap Development Login. Submit empty fields, then an invalid email. Check
    field errors and toggle password visibility.
 6. Open Create an account. Check required fields, a password shorter than eight
    characters, and a mismatched confirmation. Test both visibility controls.
@@ -395,6 +403,20 @@ Back/state retention, booking preview, invalid route input, details layouts, and
 demo lifecycle regression coverage. Tasks 005/006 add pricing/form tests and
 review/store/cleanup regressions. Task 007 adds 11 list/browse/order/notification/
 selection/clearing/isolation/layout tests. Task 008 adds 8 schedule and 15 Details
-tests. Task 009 adds 18 guest/demo Profile, navigation, cleanup and accessibility
-tests. See TASK_009_REPORT.md for the final full-suite result.
-They do not replace a physical-device test or Android APK build.
+tests. Task 011 updates Profile, auth-entry and booking regressions for the
+client workflow. See TASK_011_REPORT.md for current automated results and
+Android verification steps.
+
+## Tracking integration preparation (Task 012)
+
+TrackingRepository defines a future authorized backend data boundary. The
+feature-local domain types represent tracker associations, normalized positions,
+explicit retrieval availability and provider-reported connectivity. Deterministic
+mock fixtures support automated testing. Freshness uses a caller-supplied time
+and threshold. Older data retains its timestamp and never implies offline status.
+See TASK_012_REPORT.md, docs/GPS_TRACKER_INTEGRATION_DESIGN.md and
+docs/GPS_PROVIDER_REQUIREMENTS.md for security decisions and live prerequisites.
+
+Development Login now presents only credential-free demo continuation. The
+historical auth forms remain preserved separately for regression/development
+use. Normal customer entry continues through Landing > Continue.

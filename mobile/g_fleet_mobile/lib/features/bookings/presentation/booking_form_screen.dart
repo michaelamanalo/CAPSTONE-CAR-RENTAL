@@ -5,6 +5,7 @@ import '../../home/data/sample_vehicles.dart';
 import '../../vehicles/presentation/widgets/vehicle_summary.dart';
 import '../domain/booking_draft.dart';
 import '../domain/rental_pricing.dart';
+import 'rental_shop.dart';
 import 'widgets/booking_page.dart';
 import 'widgets/booking_summary.dart';
 
@@ -23,7 +24,7 @@ class BookingFormScreen extends StatefulWidget {
 class _BookingFormScreenState extends State<BookingFormScreen> {
   DateTime? _pickupDate, _returnDate;
   TimeOfDay? _pickupTime, _returnTime;
-  String? _pickupLocation, _returnLocation, _error;
+  String? _error;
   bool _reviewOpen = false;
 
   DateTime? _combine(DateTime? date, TimeOfDay? time) =>
@@ -37,8 +38,6 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     vehicle: widget.vehicle,
     pickup: _pickup!,
     returnAt: _returnAt!,
-    pickupLocation: _pickupLocation!,
-    returnLocation: _returnLocation!,
   );
 
   Future<void> _pickDate(bool pickup) async {
@@ -94,10 +93,6 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
         _returnAt!,
         DateTime.now(),
       );
-      if (error == null &&
-          (_pickupLocation == null || _returnLocation == null)) {
-        error = 'Select temporary pickup and return locations.';
-      }
     }
     setState(() => _error = error);
     if (error != null) return;
@@ -120,6 +115,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     isDemo: widget.isDemo,
     children: [
       VehicleSummary(vehicle: widget.vehicle),
+      const Text(rentalShopArrangement),
       const Text(
         'Local mock booking only. No availability is checked or reserved.',
       ),
@@ -144,32 +140,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
           ),
         ),
       ],
-      for (final pickup in [true, false])
-        DropdownButtonFormField<String>(
-          key: ValueKey(pickup ? 'pickup-location' : 'return-location'),
-          initialValue: pickup ? _pickupLocation : _returnLocation,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: '${pickup ? 'Pickup' : 'Return'} location (temporary)',
-          ),
-          items: [
-            for (final location in temporaryLocations)
-              DropdownMenuItem(value: location, child: Text(location)),
-          ],
-          onChanged: (value) => setState(() {
-            if (pickup) {
-              _pickupLocation = value;
-            } else {
-              _returnLocation = value;
-            }
-            _error = null;
-          }),
-        ),
-      if (_pickup != null &&
-          _returnAt != null &&
-          _returnAt!.isAfter(_pickup!) &&
-          _pickupLocation != null &&
-          _returnLocation != null)
+      if (_pickup != null && _returnAt != null && _returnAt!.isAfter(_pickup!))
         BookingSummary(draft: _draft()),
       if (_error != null)
         Text(

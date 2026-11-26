@@ -51,6 +51,7 @@ void main() {
       expect(find.textContaining('3:45 PM'), findsOneWidget);
       expect(find.text('Estimated total: ₱3,600'), findsOneWidget);
       expect(find.text('Status: Local mock'), findsOneWidget);
+      expect(find.text('Pickup and return: Rental Shop.'), findsOneWidget);
       expect(find.text('Not a real reservation.'), findsOneWidget);
       expect(find.byKey(const ValueKey('MOCK-000001')), findsOneWidget);
       expect(find.text('No bookings yet'), findsNothing);

@@ -8,7 +8,8 @@ import 'widgets/auth_layout.dart';
 import 'widgets/password_field.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.developmentOnly = false});
+  final bool developmentOnly;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -34,6 +35,33 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.developmentOnly) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Welcome back',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const Text(
+                  'Development demo access. Continue without credentials.',
+                ),
+                if (kDebugMode)
+                  OutlinedButton(
+                    onPressed: _continueAsDemo,
+                    child: const Text('Continue as Demo Customer'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AuthLayout(
       title: 'Welcome back',
       description: 'Login to your G-FLEET customer account.',

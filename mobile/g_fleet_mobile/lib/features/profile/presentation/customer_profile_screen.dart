@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../auth/customer_session.dart';
 import '../../auth/demo/demo_customer_session.dart';
 
 /// Presentation only: Home retains ownership of identity, navigation and cleanup.
@@ -9,15 +10,13 @@ class CustomerProfileScreen extends StatelessWidget {
   const CustomerProfileScreen({
     super.key,
     this.demoSession,
-    required this.onLogin,
-    required this.onRegister,
+    required this.session,
     required this.onViewBookings,
     required this.onExitDemo,
   });
 
   final DemoCustomerSession? demoSession;
-  final VoidCallback onLogin;
-  final VoidCallback onRegister;
+  final CustomerSession session;
   final VoidCallback onViewBookings;
   final VoidCallback onExitDemo;
 
@@ -71,17 +70,13 @@ class CustomerProfileScreen extends StatelessWidget {
               _section(context, 'Account information', [
                 if (customer == null) ...[
                   Text(
-                    'Guest profile',
+                    'Local preview session',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Text(
                     'You are browsing without signing in. No authenticated account is active.',
                   ),
-                  FilledButton(onPressed: onLogin, child: const Text('Login')),
-                  OutlinedButton(
-                    onPressed: onRegister,
-                    child: const Text('Register'),
-                  ),
+                  Text('Preview reference: ${session.displayReference}'),
                 ] else ...[
                   const Align(
                     alignment: Alignment.centerLeft,
@@ -101,14 +96,9 @@ class CustomerProfileScreen extends StatelessWidget {
                 onPressed: onViewBookings,
                 child: const Text('My Bookings', textAlign: TextAlign.center),
               ),
-              _section(context, 'Account settings', [
-                const Text(
-                  'Not available in this demo. Account editing and settings are not connected.',
-                ),
-              ]),
               _section(context, 'Help and support', [
                 const Text(
-                  'Not available in this demo. No support requests or messages can be sent.',
+                  'Speak with staff at the rental shop for assistance. In-app support is unavailable.',
                 ),
               ]),
               if (customer != null)

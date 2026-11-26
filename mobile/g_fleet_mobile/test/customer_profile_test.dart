@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:g_fleet_mobile/features/auth/presentation/login_screen.dart';
+import 'package:g_fleet_mobile/features/profile/presentation/customer_profile_screen.dart';
 import 'package:g_fleet_mobile/features/home/presentation/home_screen.dart';
 
 import 'booking_form_test.dart' show tapVisible;
@@ -25,95 +27,45 @@ void main() {
     (tester) async {
       await openProfile(tester);
       expect(find.text('Customer Profile'), findsOneWidget);
-      expect(find.text('Guest profile'), findsOneWidget);
+      expect(find.text('Local preview session'), findsOneWidget);
       expect(find.textContaining('without signing in'), findsOneWidget);
       expect(find.bySemanticsLabel('Guest avatar'), findsOneWidget);
       expect(find.text('Alex Demo'), findsNothing);
       expect(find.text('customer@example.invalid'), findsNothing);
       expect(find.text('DEMO'), findsNothing);
       expect(find.text('Exit Demo'), findsNothing);
-      expect(find.text('Login'), findsOneWidget);
-      expect(find.text('Register'), findsOneWidget);
+      expect(find.text('Login'), findsNothing);
+      expect(find.text('Register'), findsNothing);
       expect(find.text('My Bookings'), findsOneWidget);
     },
   );
 
-  for (final action in ['Login', 'Register']) {
-    testWidgets(
-      'Guest $action uses existing auth routes without a hidden Home visit',
-      (tester) async {
-        await openProfile(tester);
-        final store = currentStore(tester);
-        store.confirm(exampleDraft(), visitId: store.visitId);
-        await tapVisible(tester, find.text(action));
-        expect(
-          find.text(action == 'Login' ? 'Welcome back' : 'Create your account'),
-          findsOneWidget,
-        );
-        expect(find.byType(HomeScreen, skipOffstage: false), findsNothing);
-        expect(store.bookings, isEmpty);
-        if (action == 'Register') {
-          await tapVisible(tester, find.text('Back to Login'));
-          expect(find.text('Welcome back'), findsOneWidget);
-        }
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(find.text('Welcome to G-FLEET'), findsOneWidget);
-        await tapVisible(tester, find.text('Continue'));
-        expect(currentStore(tester).bookings, isEmpty);
-        expect(
-          () => store.confirm(exampleDraft(), visitId: store.visitId),
-          returnsNormally,
-        );
-      },
-    );
-
-    testWidgets('Queued guest $action callbacks navigate only once', (
-      tester,
-    ) async {
-      await openProfile(tester);
-      final button = tester.widget<ButtonStyleButton>(
-        find.widgetWithText(
-          action == 'Login' ? FilledButton : OutlinedButton,
-          action,
-        ),
-      );
-      button.onPressed!();
-      button.onPressed!();
-      await tester.pumpAndSettle();
-      expect(
-        find.text(action == 'Login' ? 'Welcome back' : 'Create your account'),
-        findsOneWidget,
-      );
-      if (action == 'Register') {
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-      }
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Welcome to G-FLEET'), findsOneWidget);
-      expect(find.byType(HomeScreen, skipOffstage: false), findsNothing);
-    });
-  }
-
   testWidgets(
-    'Guest Profile Login can enter and exit demo without nested sessions',
+    'Preview opens without credentials and each Home visit has a fresh reference',
     (tester) async {
       await openProfile(tester);
+      final session = tester
+          .widget<CustomerProfileScreen>(find.byType(CustomerProfileScreen))
+          .session;
+      expect(session.authenticatedUserId, isNull);
+      expect(
+        find.text('Preview reference: ${session.displayReference}'),
+        findsOneWidget,
+      );
+      expect(find.byType(TextFormField), findsNothing);
       final store = currentStore(tester);
       store.confirm(exampleDraft(), visitId: store.visitId);
-      await tapVisible(tester, find.text('Login'));
-      await tapVisible(tester, find.text('Continue as Demo Customer'));
-      expect(store.bookings, isEmpty);
-      expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
-      store.confirm(exampleDraft(), visitId: store.visitId);
-      await chooseTab(tester, 'Profile');
-      await tapVisible(tester, find.text('Exit Demo'));
-      expect(store.bookings, isEmpty);
-      expect(find.text('Welcome back'), findsOneWidget);
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to G-FLEET'), findsOneWidget);
+      expect(store.bookings, isEmpty);
+      await tapVisible(tester, find.text('Continue'));
+      await chooseTab(tester, 'Profile');
+      final next = tester
+          .widget<CustomerProfileScreen>(find.byType(CustomerProfileScreen))
+          .session;
+      expect(next.displayReference, isNot(session.displayReference));
+      expect(next.authenticatedUserId, isNull);
+      expect(store.bookings, isEmpty);
     },
   );
 
@@ -243,10 +195,7 @@ void main() {
             tester.platformDispatcher.clearPlatformBrightnessTestValue,
           );
           await tester.pumpAndSettle();
-          for (final label in [
-            'My Bookings',
-            if (demo) 'Exit Demo' else ...['Login', 'Register'],
-          ]) {
+          for (final label in ['My Bookings', if (demo) 'Exit Demo']) {
             await tester.ensureVisible(find.text(label));
             await tester.pumpAndSettle();
             expect(find.text(label).hitTestable(), findsOneWidget);
@@ -265,7 +214,7 @@ void main() {
   for (final action in ['Login', 'Register']) {
     for (final brightness in Brightness.values) {
       testWidgets(
-        'Guest $action entry remains usable at 320px/2x in ${brightness.name}',
+        'Development $action entry remains usable at 320px/2x in ${brightness.name}',
         (tester) async {
           await openProfile(tester);
           tester.view.physicalSize = const Size(320, 568);
@@ -279,7 +228,15 @@ void main() {
             tester.platformDispatcher.clearPlatformBrightnessTestValue,
           );
           await tester.pumpAndSettle();
-          await tapVisible(tester, find.text(action));
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          Navigator.of(
+            tester.element(find.byType(Scaffold)),
+          ).push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+          await tester.pumpAndSettle();
+          if (action == 'Register') {
+            await tapVisible(tester, find.text('Create an account'));
+          }
           final submit = find.widgetWithText(
             FilledButton,
             action == 'Login' ? 'Login' : 'Create Account',

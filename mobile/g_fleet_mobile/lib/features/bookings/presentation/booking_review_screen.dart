@@ -5,6 +5,7 @@ import '../domain/booking_draft.dart';
 import '../domain/local_booking.dart';
 import 'booking_scope.dart';
 import 'widgets/booking_page.dart';
+import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
 
 class BookingReviewScreen extends StatefulWidget {
@@ -70,6 +71,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           const Text(
             'Sample data only. No actual reservation, payment, or staff approval is created.',
           ),
+          const Text(rentalShopArrangement),
+          const Text(rentalShopVisit),
           if (_booking != null) ...[
             const Icon(Icons.check_circle_outline, size: 48),
             Text(

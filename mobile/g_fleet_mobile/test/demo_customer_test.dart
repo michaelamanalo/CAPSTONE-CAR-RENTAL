@@ -13,7 +13,7 @@ Future<void> tapText(WidgetTester tester, String text) async {
 
 Future<void> openDemo(WidgetTester tester) async {
   await tester.pumpWidget(const GFleetApp());
-  await tapText(tester, 'Login');
+  await tapText(tester, 'Development Login');
   await tapText(tester, 'Continue as Demo Customer');
 }
 
@@ -23,7 +23,8 @@ void main() {
     (tester) async {
       expect(kDebugMode, isTrue);
       await tester.pumpWidget(const GFleetApp());
-      await tapText(tester, 'Login');
+      await tapText(tester, 'Development Login');
+      expect(find.byType(TextFormField), findsNothing);
       expect(
         find.widgetWithText(OutlinedButton, 'Continue as Demo Customer'),
         findsOneWidget,

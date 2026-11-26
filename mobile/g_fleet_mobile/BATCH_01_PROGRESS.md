@@ -76,3 +76,8 @@ claimed. Records are memory-only per Home visit; sample business assumptions nee
 approval. Countdown uses device time and minute refresh. Pause/resume and later
 return-boundary timer transitions were code-reviewed, not directly time-injected
 widget tests. No unresolved automated failures. Do not begin Task 010 automatically.
+
+## Later workflow update
+
+Task 011 supersedes the historical customer entry and branch-selection workflow
+above. See TASK_011_PROGRESS.md for the current checkpoint.

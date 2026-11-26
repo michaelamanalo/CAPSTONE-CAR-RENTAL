@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
+import 'package:g_fleet_mobile/features/auth/presentation/login_screen.dart';
 import 'package:g_fleet_mobile/features/home/presentation/home_screen.dart';
 
 Finder field(String label) => find.widgetWithText(TextFormField, label);
@@ -14,7 +15,9 @@ Future<void> tapText(WidgetTester tester, String text) async {
 
 Future<void> openLogin(WidgetTester tester) async {
   await tester.pumpWidget(const GFleetApp());
-  await tapText(tester, 'Login');
+  Navigator.of(tester.element(find.byType(Scaffold)))
+      .push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+  await tester.pumpAndSettle();
 }
 
 Future<void> openForm(WidgetTester tester, String screen) async {

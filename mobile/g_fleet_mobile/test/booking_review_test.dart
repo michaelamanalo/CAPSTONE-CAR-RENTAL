@@ -27,7 +27,7 @@ Future<void> openReview(WidgetTester tester, {bool demo = false}) async {
 
 void main() {
   testWidgets(
-    'Review displays selected vehicle, exact schedule, locations and estimate',
+    'Review displays selected vehicle, exact schedule, rental shop and estimate',
     (tester) async {
       await openHome(tester);
       Navigator.of(tester.element(find.byType(NavigationBar))).pushNamed(
@@ -41,12 +41,13 @@ void main() {
       expect(find.textContaining('9:30 AM'), findsOneWidget);
       expect(find.textContaining('January 3, 2040'), findsOneWidget);
       expect(find.textContaining('3:45 PM'), findsOneWidget);
+      expect(find.text('Pickup and return: Rental Shop.'), findsOneWidget);
       expect(
-        find.text('Pickup location (temporary): Sample branch A'),
+        find.textContaining('Visit Rental Shop in person'),
         findsOneWidget,
       );
       expect(
-        find.text('Return location (temporary): Sample branch B'),
+        find.textContaining('No online payment is collected'),
         findsOneWidget,
       );
       expect(find.text('Rental duration: 30h 15m'), findsOneWidget);
@@ -62,7 +63,7 @@ void main() {
       await openReview(tester);
       await tapVisible(tester, find.text('Edit Booking'));
       expect(find.text('Booking form'), findsOneWidget);
-      expect(find.text('Sample branch A'), findsNWidgets(2));
+      expect(find.text('Pickup and return: Rental Shop.'), findsOneWidget);
       expect(find.textContaining('Choose date'), findsNothing);
       expect(find.textContaining('Choose time'), findsNothing);
       expect(find.text('Estimated total: ₱1,800'), findsOneWidget);
@@ -83,6 +84,16 @@ void main() {
     expect(find.text('Mock booking saved'), findsOneWidget);
     expect(find.text('Reference: MOCK-000001'), findsOneWidget);
     expect(store.bookings.length, 1);
+    expect(
+      find.textContaining(
+        'Payment and vehicle handover take place at the shop',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('No online payment is collected'),
+      findsOneWidget,
+    );
     expect(find.text('Confirm Mock Booking'), findsNothing);
     await tapVisible(tester, find.text('View My Bookings'));
     expect(find.text('My Bookings'), findsOneWidget);

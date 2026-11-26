@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/router/app_router.dart';
@@ -18,10 +19,11 @@ class LandingScreen extends StatelessWidget {
             onPressed: () => Navigator.of(context).pushNamed(AppRouter.home),
             child: const Text('Continue'),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pushNamed(AppRouter.login),
-            child: const Text('Login'),
-          ),
+          if (kDebugMode)
+            TextButton(
+              onPressed: () => Navigator.of(context).pushNamed(AppRouter.login),
+              child: const Text('Development Login'),
+            ),
         ],
       ),
     );

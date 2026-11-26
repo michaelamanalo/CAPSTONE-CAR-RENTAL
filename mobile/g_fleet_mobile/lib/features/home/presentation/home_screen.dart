@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/router/app_router.dart';
+import '../../auth/customer_session.dart';
 import '../../auth/demo/demo_customer_session.dart';
 import '../data/sample_vehicles.dart';
 import 'widgets/vehicle_dashboard.dart';
@@ -26,15 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _bookingVisitId;
   bool _leavingHome = false;
 
-  void _openGuestAuth({bool register = false}) {
-    if (_leavingHome) return;
-    _leavingHome = true;
-    _bookings?.endVisit(visitId: _bookingVisitId);
-    final navigator = Navigator.of(context);
-    // End the preview visit instead of nesting another Home/session beneath auth.
-    navigator.popAndPushNamed(AppRouter.login);
-    if (register) navigator.pushNamed(AppRouter.registration);
-  }
+  late final CustomerSession _customerSession;
 
   @override
   void didChangeDependencies() {
@@ -42,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_bookings == null) {
       _bookings = BookingScope.read(context);
       _bookingVisitId = _bookings!.startVisit();
+      _customerSession = LocalPreviewSession(_bookingVisitId!);
     }
   }
 
@@ -106,8 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             CustomerProfileScreen(
               demoSession: widget.demoSession,
-              onLogin: () => _openGuestAuth(),
-              onRegister: () => _openGuestAuth(register: true),
+              session: _customerSession,
               onViewBookings: () {
                 if (mounted && !_leavingHome) setState(() => _selectedTab = 1);
               },

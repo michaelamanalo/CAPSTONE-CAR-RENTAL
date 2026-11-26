@@ -46,10 +46,6 @@ class BookingStore extends ChangeNotifier {
     if (draft.vehicle.dailyRatePesos <= 0) {
       return 'A positive sample rate is required.';
     }
-    if (!temporaryLocations.contains(draft.pickupLocation) ||
-        !temporaryLocations.contains(draft.returnLocation)) {
-      return 'Select temporary pickup and return locations.';
-    }
     return null;
   }
 

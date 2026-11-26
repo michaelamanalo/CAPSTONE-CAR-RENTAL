@@ -5,6 +5,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../app/router/app_router.dart';
 import '../../../../core/utils/format_pesos.dart';
 import '../../domain/local_booking.dart';
+import '../rental_shop.dart';
 import 'booking_summary.dart';
 
 class BookingCard extends StatelessWidget {
@@ -45,6 +46,7 @@ class BookingCard extends StatelessWidget {
               Text('Pickup: ${scheduleLabel(context, booking.draft.pickup)}'),
               Text('Return: ${scheduleLabel(context, booking.draft.returnAt)}'),
               Text('Estimated total: ${formatPesos(booking.quote.totalPesos)}'),
+              const Text(rentalShopArrangement),
               Text('Status: ${booking.status}'),
               const Text('Not a real reservation.'),
               Text(

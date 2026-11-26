@@ -3,17 +3,12 @@ import 'package:g_fleet_mobile/features/bookings/data/booking_store.dart';
 import 'package:g_fleet_mobile/features/bookings/domain/booking_draft.dart';
 import 'package:g_fleet_mobile/features/home/data/sample_vehicles.dart';
 
-BookingDraft exampleDraft({
-  DateTime? pickup,
-  DateTime? returnAt,
-  String pickupLocation = 'Sample branch A',
-}) => BookingDraft(
-  vehicle: sampleVehicles.first,
-  pickup: pickup ?? DateTime(2040, 1, 2, 9, 30),
-  returnAt: returnAt ?? DateTime(2040, 1, 3, 15, 45),
-  pickupLocation: pickupLocation,
-  returnLocation: 'Sample branch B',
-);
+BookingDraft exampleDraft({DateTime? pickup, DateTime? returnAt}) =>
+    BookingDraft(
+      vehicle: sampleVehicles.first,
+      pickup: pickup ?? DateTime(2040, 1, 2, 9, 30),
+      returnAt: returnAt ?? DateTime(2040, 1, 3, 15, 45),
+    );
 
 void main() {
   late BookingStore store;
@@ -91,11 +86,10 @@ void main() {
       );
     },
   );
-  test('Confirmation revalidates future pickup, return order and temporary locations', () {
+  test('Confirmation revalidates future pickup, and return order', () {
     for (final draft in [
       exampleDraft(pickup: now),
       exampleDraft(returnAt: DateTime(2039)),
-      exampleDraft(pickupLocation: ''),
     ]) {
       expect(
         () => store.confirm(draft, visitId: store.visitId, now: now),

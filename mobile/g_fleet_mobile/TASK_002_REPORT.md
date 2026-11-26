@@ -5,12 +5,6 @@ Project: G-FLEET / CAPSTONE-CAR-RENTAL
 Branch: FLUTTER-FRESH-START  
 Scope: mobile/g_fleet_mobile/ only
 
-## Outcome
-
-Customer Login, Registration, and Forgot Password UI is implemented and ready
-for owner testing. Forms use a consistent Material 3 design with a temporary
-blue accent, rounded inputs/buttons, and system light/dark themes. Valid
-submissions display informational notices only. No actual authentication exists.
 
 Task 001's Continue-to-Home flow remains intact. Task 003 was not started.
 

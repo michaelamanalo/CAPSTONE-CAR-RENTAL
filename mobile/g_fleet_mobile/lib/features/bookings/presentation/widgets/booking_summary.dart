@@ -22,8 +22,6 @@ class BookingSummary extends StatelessWidget {
         Text(draft.vehicle.name, style: Theme.of(context).textTheme.titleLarge),
         Text('Pickup: ${scheduleLabel(context, draft.pickup)}'),
         Text('Return: ${scheduleLabel(context, draft.returnAt)}'),
-        Text('Pickup location (temporary): ${draft.pickupLocation}'),
-        Text('Return location (temporary): ${draft.returnLocation}'),
         Text(
           'Rental duration: ${quote.elapsed.inHours}h ${quote.elapsed.inMinutes.remainder(60)}m',
         ),

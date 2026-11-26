@@ -27,11 +27,6 @@ Future<void> fillBookingForm(WidgetTester tester) async {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
   }
-  for (final key in ['pickup-location', 'return-location']) {
-    await tapVisible(tester, find.byKey(ValueKey(key)));
-    await tester.tap(find.text('Sample branch A').last);
-    await tester.pumpAndSettle();
-  }
 }
 
 void main() {
@@ -41,6 +36,8 @@ void main() {
     await openBookingForm(tester);
     expect(find.text('Booking form'), findsOneWidget);
     expect(find.text('Toyota Vios'), findsOneWidget);
+    expect(find.textContaining('Rental Shop'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     expect(find.textContaining('Temporary billing'), findsOneWidget);
     expect(find.text('Continue to Review'), findsOneWidget);
     await tester.pageBack();
@@ -71,7 +68,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Booking form'), findsOneWidget);
       expect(find.text('Estimated total: ₱1,800'), findsOneWidget);
-      expect(find.text('Sample branch A'), findsNWidgets(2));
+      expect(find.text('Pickup and return: Rental Shop.'), findsOneWidget);
+      expect(find.textContaining('Choose date'), findsNothing);
+      expect(find.textContaining('Choose time'), findsNothing);
     },
   );
 }
