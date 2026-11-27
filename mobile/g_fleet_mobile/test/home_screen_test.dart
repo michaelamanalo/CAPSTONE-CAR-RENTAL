@@ -132,44 +132,43 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
-  testWidgets(
-    'Tabs show My Bookings and remaining previews while preserving Home filters',
-    (tester) async {
-      await openHome(tester);
-      await chooseCategory(tester, 'Sedan');
-      await tester.enterText(find.byType(TextField), 'City');
-      await tester.pump();
-      for (final name in ['Bookings', 'Messages', 'Profile']) {
-        await chooseTab(tester, name);
-        expect(
-          find.text(switch (name) {
-            'Bookings' => 'My Bookings',
-            'Profile' => 'Customer Profile',
-            _ => '$name preview',
-          }),
-          findsOneWidget,
-        );
-        expect(find.text('Find your next ride'), findsNothing);
-        expect(find.byType(NavigationBar), findsOneWidget);
-        expect(find.text('Alex Demo'), findsNothing);
-        expect(find.text('Exit Demo'), findsNothing);
-      }
-      await chooseTab(tester, 'Home');
-      expect(find.text('Honda City'), findsOneWidget);
-      expect(find.text('Toyota Vios'), findsNothing);
+  testWidgets('Tabs show their features while preserving Home filters', (
+    tester,
+  ) async {
+    await openHome(tester);
+    await chooseCategory(tester, 'Sedan');
+    await tester.enterText(find.byType(TextField), 'City');
+    await tester.pump();
+    for (final name in ['Bookings', 'Messages', 'Profile']) {
+      await chooseTab(tester, name);
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'City',
+        find.text(switch (name) {
+          'Bookings' => 'My Bookings',
+          'Profile' => 'Customer Profile',
+          _ => 'Messages',
+        }),
+        name == 'Messages' ? findsNWidgets(2) : findsOneWidget,
       );
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sedan'))
-            .selected,
-        isTrue,
-      );
-      expect(tester.testTextInput.isVisible, isFalse);
-    },
-  );
+      expect(find.text('Find your next ride'), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Alex Demo'), findsNothing);
+      expect(find.text('Exit Demo'), findsNothing);
+    }
+    await chooseTab(tester, 'Home');
+    expect(find.text('Honda City'), findsOneWidget);
+    expect(find.text('Toyota Vios'), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'City',
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sedan'))
+          .selected,
+      isTrue,
+    );
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
 
   testWidgets('Home keeps its scroll position across tabs', (tester) async {
     await openHome(tester);

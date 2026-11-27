@@ -2,22 +2,32 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/development/development_seed_controller.dart';
+import '../../../core/development/development_tools.dart';
 import '../../auth/customer_session.dart';
 import '../../auth/demo/demo_customer_session.dart';
 import '../../auth/customer_auth_scope.dart';
 import '../../auth/presentation/customer_auth_notice.dart';
+import '../../messages/presentation/messaging_controller.dart';
+import '../../emergency/presentation/emergency_controller.dart';
 
 /// Presentation only: Home retains ownership of identity, navigation and cleanup.
 class CustomerProfileScreen extends StatelessWidget {
   const CustomerProfileScreen({
     super.key,
     this.demoSession,
+    this.development,
+    this.messaging,
+    this.emergency,
     required this.session,
     required this.onViewBookings,
     required this.onExitDemo,
   });
 
   final DemoCustomerSession? demoSession;
+  final DevelopmentSeedController? development;
+  final MessagingController? messaging;
+  final EmergencyController? emergency;
   final CustomerSession session;
   final VoidCallback onViewBookings;
   final VoidCallback onExitDemo;
@@ -115,6 +125,15 @@ class CustomerProfileScreen extends StatelessWidget {
                 OutlinedButton(
                   onPressed: onExitDemo,
                   child: const Text('Exit Demo'),
+                ),
+              if (kDebugMode &&
+                  development != null &&
+                  CustomerAuthScope.maybeOf(context)?.identity?.isBackend !=
+                      true)
+                DevelopmentTools(
+                  controller: development!,
+                  messaging: messaging,
+                  emergency: emergency,
                 ),
             ],
           ),

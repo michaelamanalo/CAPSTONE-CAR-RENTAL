@@ -14,6 +14,9 @@ import '../../features/bookings/presentation/booking_form_screen.dart';
 import '../../features/bookings/domain/booking_draft.dart';
 import '../../features/bookings/presentation/booking_review_screen.dart';
 import '../../features/bookings/presentation/booking_details_screen.dart';
+import '../../features/messages/presentation/chat_screen.dart';
+import '../../features/emergency/presentation/emergency_screen.dart';
+import '../../features/navigation/presentation/navigation_screen.dart';
 
 abstract final class AppRouter {
   static const landing = '/';
@@ -25,9 +28,52 @@ abstract final class AppRouter {
   static const bookingForm = '/booking-form';
   static const bookingReview = '/booking-review';
   static const bookingDetails = '/booking-details';
+  static const chat = '/chat';
+  static const emergency = '/emergency';
+  static const navigation = '/navigation';
 
   static final Map<String, WidgetBuilder> routes = {
     landing: (_) => const LandingScreen(),
+    navigation: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is! NavigationRouteArguments ||
+          !args.controller.active ||
+          !args.emergency.active) {
+        return const PlaceholderPage(
+          title: 'Navigation unavailable',
+          message: 'Open navigation from Home.',
+        );
+      }
+      return NavigationScreen(arguments: args);
+    },
+    emergency: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is! EmergencyRouteArguments || args.controller.isDisposed) {
+        return const PlaceholderPage(
+          title: 'Emergency assistance unavailable',
+          message:
+              'Open emergency assistance from Home. No staff are contacted.',
+        );
+      }
+      return EmergencyScreen(
+        controller: args.controller,
+        bookingReference: args.bookingReference,
+        isDemo: kDebugMode && args.isDemo,
+      );
+    },
+    chat: (context) {
+      final arguments = ModalRoute.of(context)?.settings.arguments;
+      if (arguments is! ChatRouteArguments || arguments.controller.isDisposed) {
+        return const PlaceholderPage(
+          title: 'Messaging service unavailable',
+          message: 'Open a conversation from Messages.',
+        );
+      }
+      return ChatScreen(
+        controller: arguments.controller,
+        isDemo: kDebugMode && arguments.isDemo,
+      );
+    },
     home: (context) {
       final arguments = ModalRoute.of(context)?.settings.arguments;
       return HomeScreen(
@@ -80,6 +126,14 @@ abstract final class AppRouter {
     },
     bookingDetails: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is BookingDetailsRouteArguments) {
+        return BookingDetailsScreen(
+          bookingId: args.bookingId,
+          isDemo: kDebugMode && args.isDemo,
+          emergency: args.emergency,
+          navigation: args.navigation,
+        );
+      }
       return BookingDetailsScreen(
         bookingId: args is ({String bookingId, bool isDemo})
             ? args.bookingId

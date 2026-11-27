@@ -7,30 +7,81 @@ import '../domain/rental_pricing.dart';
 /// App-owned memory, with records restricted to a single Home visit.
 class BookingStore extends ChangeNotifier {
   final _confirmed = Map<BookingDraft, LocalBooking>.identity();
+  final Map<String, LocalBooking> _development = {};
   int _nextId = 1;
   int _visitId = 0;
   bool _active = false;
+  bool Function()? _developmentAllowed;
 
   int get visitId => _visitId;
-  List<LocalBooking> get bookings => List.unmodifiable(_confirmed.values);
+  bool isActiveVisit(int id) => _active && id == _visitId;
+  List<LocalBooking> get bookings =>
+      List.unmodifiable([..._confirmed.values, ..._development.values]);
+
+  /// Separate provenance: only explicitly installed fixtures are affected.
+  void installDevelopmentBookings(
+    Iterable<LocalBooking> records, {
+    required int visitId,
+  }) {
+    if (!kDebugMode ||
+        _developmentAllowed?.call() != true ||
+        !_active ||
+        visitId != _visitId) {
+      throw StateError('The development Home visit has ended.');
+    }
+    final next = records.toList();
+    final ids = <String>{};
+    for (final record in next) {
+      final expected = record.draft.quote;
+      if (!record.id.startsWith('DEV-') ||
+          !ids.add(record.id) ||
+          record.quote.elapsed != expected.elapsed ||
+          record.quote.billedDays != expected.billedDays ||
+          record.quote.totalPesos != expected.totalPesos) {
+        throw ArgumentError(
+          'Development records require unique DEV IDs and valid stored quotes.',
+        );
+      }
+    }
+    _development
+      ..clear()
+      ..addEntries(next.map((record) => MapEntry(record.id, record)));
+    notifyListeners();
+  }
+
+  void clearDevelopmentBookings({required int visitId}) {
+    if (!kDebugMode ||
+        _developmentAllowed?.call() != true ||
+        !_active ||
+        visitId != _visitId ||
+        _development.isEmpty) {
+      return;
+    }
+    _development.clear();
+    notifyListeners();
+  }
 
   // Called only when Home mounts, before visit consumers are built.
-  int startVisit() {
+  int startVisit({bool Function()? developmentAllowed}) {
     _confirmed.clear();
+    _development.clear();
     _active = true;
+    _developmentAllowed = developmentAllowed;
     return ++_visitId;
   }
 
   void endVisit({int? visitId, bool notify = true}) {
     if (visitId != null && visitId != _visitId) return;
-    final changed = _confirmed.isNotEmpty;
+    final changed = _confirmed.isNotEmpty || _development.isNotEmpty;
     _confirmed.clear();
+    _development.clear();
     _active = false;
+    _developmentAllowed = null;
     if (changed && notify) notifyListeners();
   }
 
   LocalBooking? findById(String id) {
-    for (final booking in _confirmed.values) {
+    for (final booking in bookings) {
       if (booking.id == id) return booking;
     }
     return null;

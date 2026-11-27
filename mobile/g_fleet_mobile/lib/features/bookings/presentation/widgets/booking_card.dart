@@ -7,17 +7,35 @@ import '../../../../core/utils/format_pesos.dart';
 import '../../domain/local_booking.dart';
 import '../rental_shop.dart';
 import 'booking_summary.dart';
+import '../../../emergency/presentation/emergency_controller.dart';
+import '../booking_details_screen.dart';
+import '../../../navigation/presentation/navigation_controller.dart';
 
 class BookingCard extends StatelessWidget {
-  const BookingCard({super.key, required this.booking, this.isDemo = false});
+  const BookingCard({
+    super.key,
+    required this.booking,
+    this.isDemo = false,
+    this.emergency,
+    this.navigation,
+  });
   final LocalBooking booking;
   final bool isDemo;
+  final EmergencyController? emergency;
+  final NavigationController? navigation;
 
   void _openDetails(BuildContext context) {
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pushNamed(
       AppRouter.bookingDetails,
-      arguments: (bookingId: booking.id, isDemo: kDebugMode && isDemo),
+      arguments: emergency == null
+          ? (bookingId: booking.id, isDemo: kDebugMode && isDemo)
+          : BookingDetailsRouteArguments(
+              booking.id,
+              emergency!,
+              navigation: navigation,
+              isDemo: kDebugMode && isDemo,
+            ),
     );
   }
 

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/app_theme.dart';
 import 'booking_scope.dart';
 import 'widgets/booking_card.dart';
+import '../../emergency/presentation/emergency_controller.dart';
+import '../../navigation/presentation/navigation_controller.dart';
 
 /// Embedded in the existing Home tab shell; it owns no booking records.
 class MyBookingsScreen extends StatelessWidget {
@@ -10,9 +12,13 @@ class MyBookingsScreen extends StatelessWidget {
     super.key,
     required this.onBrowseVehicles,
     this.isDemo = false,
+    this.emergency,
+    this.navigation,
   });
   final VoidCallback onBrowseVehicles;
   final bool isDemo;
+  final EmergencyController? emergency;
+  final NavigationController? navigation;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +85,8 @@ class MyBookingsScreen extends StatelessWidget {
                 return BookingCard(
                   key: ValueKey(booking.id),
                   booking: booking,
+                  emergency: emergency,
+                  navigation: navigation,
                   isDemo: isDemo,
                 );
               },

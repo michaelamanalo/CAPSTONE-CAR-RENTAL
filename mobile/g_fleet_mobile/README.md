@@ -39,6 +39,8 @@ lib/
     theme/app_theme.dart            # Material 3 themes and temporary tokens
   core/
     widgets/placeholder_page.dart   # Shared temporary screen layout
+    development/                   # Debug fixtures and explicit seed controls
+    location/                      # Shared phone contract, Geolocator and UI
   features/
     auth/customer_session.dart      # Visit-local identity and session boundary
     auth/demo/
@@ -77,6 +79,9 @@ lib/
         widgets/booking_card.dart   # Stored record summary and Details entry
         widgets/booking_page.dart   # Shared scrolling/themed layout and DEMO
         widgets/booking_summary.dart # Schedule, duration and estimate
+    messages/                      # Message model, memory repository and chat
+    emergency/                     # Local SOS model, repository and confirmation
+    navigation/                    # Destination state and illustrative map
 test/
   auth_ui_test.dart                  # Forms, validation, navigation, keyboard
   demo_customer_test.dart            # Demo entry, cleanup, and preview isolation
@@ -89,6 +94,13 @@ test/
   my_bookings_test.dart              # Live list, sorting, clearing, browsing and layouts
   rental_schedule_test.dart          # Schedule phases and exact boundaries
   booking_details_test.dart          # Details lookup, quote, Back, timer and layouts
+  messaging_controller_test.dart    # Local save/retry and async ownership
+  messaging_test.dart               # Chat, drafts, fixtures and accessibility
+  emergency_controller_test.dart    # SOS lifecycle, retries and location
+  emergency_test.dart               # Entries, confirmation and layouts
+  navigation_test.dart              # Placeholder, route state and SOS return
+  phone_location_service_test.dart  # Fake native platform and cancellation
+  phone_location_integration_test.dart # Explicit capture, settings and privacy
   widget_test.dart                   # Startup, forward/back, system themes
 ```
 
@@ -118,6 +130,9 @@ The original forms are preserved separately. Normal customer entry uses Continue
 | `/booking-form` | Local booking inputs | Continue to Review; Back to Details |
 | `/booking-review` | Review/local success | Edit to Form; success returns to My Bookings tab |
 | `/booking-details` | Local booking by stable ID | Back to the same My Bookings tab/scroll |
+| `/chat` | Local single-shop conversation | Back preserves visit-owned draft |
+| `/emergency` | Local assistance preparation | Confirmation only; no staff delivery |
+| `/navigation` | Illustrative navigation preparation | Shared SOS and explicit phone location |
 | `/login` | Login | Registration, Forgot Password, Back to Landing |
 | `/register` | Registration | Back to Login |
 | `/forgot-password` | Password recovery | Back to Login |
@@ -191,7 +206,7 @@ widget tests run in debug mode; profile/release APKs were not built for this tas
 Home provides local make/model search, category filters, sample cards, and a
 persistent Home / Bookings / Messages / Profile navigation bar. Bookings now
 displays the Task 007 local list; Profile provides the Task 009 guest/demo UI.
-Messages remains an informational preview.
+Messages provides a local rental-shop conversation prototype (Task 016).
 Search, category, and scroll state
 survive tab switching within the visit; they reset when the Home route is removed.
 Tab changes dismiss the keyboard. Back leaves Home for its entry screen.
@@ -370,8 +385,9 @@ in the app theme. Reserve top-level `data/models`, `data/repositories`, and
 otherwise. These unused locations are documented, not populated with placeholder
 classes or files.
 
-Live rental database operations, location services, messaging, SOS and notifications
-remain future work. Configured anonymous authentication uses the SDK. The
+Live rental database operations, geographic maps/routes, backend messaging,
+emergency delivery and notifications remain future work. Phone location and local
+SOS preparation are implemented below. Configured anonymous authentication uses the SDK. The
 debug-only demo identity is fictional UI data with no backend access.
 
 ## Manual smoke check
@@ -445,3 +461,101 @@ Batch 02 verification passed 153 tests and clean analysis. Android debug
 compilation passed through direct Gradle with non-incremental/in-process Kotlin
 properties after default cross-drive cache failures. See BATCH_02_REPORT.md for
 the exact command, configuration limitations and pending device/live checks.
+
+## Development fixtures and local messaging (Batch 03)
+
+Debug Profile contains Developer Tools for explicit Load, Reset and Clear.
+Nothing private is seeded on entry. Public sample vehicles remain the prototype
+catalog. Seeded DEV booking references cover upcoming, within-schedule and passed
+return windows, using the existing rates, shop arrangement and Local mock status.
+Loading twice is idempotent. Reset reinstalls the selected seed scenario using the
+visit's fixed reference time. Clear removes seeded records. Both preserve manual
+mock bookings, manually saved local messages and unsent message drafts. Leaving
+Home clears the entire visit, retaining the existing memory-only lifecycle.
+
+Choose Message sample scenario for empty, conversation, unread, long history,
+long text and failed-save examples. Load must be active before debug incoming
+samples or fail-next-save simulation work. All examples are fictional, and the
+store/controller APIs also check debug mode and local-identity ownership.
+Backend identities remain ineligible even during temporary connectivity errors.
+Tracker fixtures stay isolated data without customer fleet-location UI. Task017
+adds explicitly fictional emergency scenarios using its provisional local model.
+
+Messages opens SGT Car Rentals through the existing named /chat route. Local
+preview and demo sessions can save customer text in memory with explicit
+Saved locally/Failed locally feedback. No message reaches staff. Empty sessions
+contain no fabricated shop replies. Unread shop samples appear only through
+active development scenarios, and opening chat marks the local samples read.
+Drafts survive same-visit tab/Back navigation. Identity changes or Home disposal
+remove private messages and drafts. Same-owner auth refresh retains them.
+Backend-authenticated customers see a service-unavailable state until a verified
+production messaging integration exists. Debug simulations are disabled outside
+debug builds.
+
+The feature-local LocalMessage, MessagingRepository, LocalMessagingRepository
+and MessagingController separate data, storage contract, memory implementation
+and state. Home owns the controller for one visit. The seed listener replaces
+only seeded message provenance. Existing auth remains app-owned.
+See TASK_015_REPORT.md, TASK_016_REPORT.md and BATCH_03_REPORT.md for actual
+verification, limitations and Android checks. The future Realtime design is in
+docs/MESSAGING_INTEGRATION_DESIGN.md.
+
+## Emergency assistance (Task 017)
+
+Home and Booking Details provide the shared Emergency assistance screen. Its
+provisional category and optional incident description are reviewed in an
+accessible confirmation before an in-memory local request is saved. Cancellation
+keeps the draft, and retry retains the request reference while attaching the
+location actually shown in confirmation. No staff or emergency services are
+contacted. General assistance needs neither a booking nor a GPS reading.
+
+The Home-owned controller checks visit/identity ownership and revalidates any
+local booking association. Explicit debug seed scenarios demonstrate available,
+unavailable and inaccurate fictional location, local save failure, saved
+requests and fictional acknowledgment. Reset/Clear preserve manually saved
+requests and clear active fictional location previews. Emergency/message fixture
+revisions are independent.
+
+core/location defines the shared cancellable service, source-aware fix and
+preview used by emergency/navigation. The provisional freshness threshold is
+two minutes. Invalid/future readings are rejected and stale snapshots labeled.
+See TASK_017_REPORT.md and docs/EMERGENCY_RESPONSE_INTEGRATION_DESIGN.md.
+Actual foreground GPS is introduced separately in Task 019.
+
+## Navigation and foreground phone location (Tasks 018/019)
+
+Home and Booking Details open the visit-owned Navigation screen. Destination
+text validates and clears locally; real search, maps and routes are unconfigured.
+The replaceable illustration is symbolic, never a geographic map. Recenter only
+updates that illustration. Explicit debug scenarios may show fictional routes,
+destinations or failures; ordinary input never creates invented coordinates.
+SOS opens the same emergency feature and preserves navigation state on return.
+
+Use my location explicitly requests one foreground phone reading through
+Geolocator 14.1.2. SOS Review likewise attempts a reading before its existing
+confirmation. Both share one cancellable service for the Home visit. Permission
+rationale/settings guidance, approximate access, accuracy, original capture time
+and provisional two-minute freshness labels are shown. Missing GPS never prevents
+local assistance preparation. No live Google Maps API or tracker is involved.
+
+Only Android coarse/fine location permissions were added. Startup, ordinary
+browsing, resume and return from Settings never initiate capture. Permission
+denial does not repeatedly prompt within the visit; an explicit retry rechecks
+current grants. Acquisition is bounded, stops after one result and cancels on
+Back, background or visit/identity termination. The OS permission dialog itself
+cannot be dismissed by the app. No background/continuous tracking, location
+history storage or phone-coordinate transmission is implemented. Saved local
+SOS snapshots remain in visit memory only. Fixtures are always labeled fictional.
+
+See docs/PHONE_LOCATION_SERVICE.md and
+docs/MOBILE_NAVIGATION_INTEGRATION_DESIGN.md for architecture, privacy limits,
+provider setup deferred to future authorization and physical Android procedures.
+TASK_017_REPORT.md through TASK_019_REPORT.md and BATCH_04_REPORT.md distinguish
+automated checks, Android compilation and pending physical GPS/live verification.
+
+Final Batch04 verification: all233 Flutter tests passed, analyzer clean,
+format93 files/0 changes, and Android debug APK compiled with the documented
+process-local non-incremental Gradle workaround. Android manifest inspection
+confirmed no background/foreground-service permission. Physical Android12 GPS,
+permission/privacy-indicator behavior, profile/release and live integration remain
+pending owner verification. BATCH_04_REPORT.md contains the combined checklist.

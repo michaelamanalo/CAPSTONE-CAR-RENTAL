@@ -109,7 +109,7 @@ void main() {
     expect(find.text('Vehicle details'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Messages preview'), findsOneWidget);
+    expect(find.text('SGT Car Rentals'), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       2,

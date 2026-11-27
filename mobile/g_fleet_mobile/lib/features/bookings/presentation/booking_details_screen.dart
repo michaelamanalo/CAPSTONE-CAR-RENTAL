@@ -9,15 +9,37 @@ import 'booking_scope.dart';
 import 'widgets/booking_page.dart';
 import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
+import '../../../app/router/app_router.dart';
+import '../../emergency/presentation/emergency_controller.dart';
+import '../../emergency/presentation/emergency_screen.dart';
+import '../../navigation/presentation/navigation_screen.dart';
+import '../../navigation/presentation/navigation_controller.dart';
+
+final class BookingDetailsRouteArguments {
+  const BookingDetailsRouteArguments(
+    this.bookingId,
+    this.emergency, {
+    this.isDemo = false,
+    this.navigation,
+  });
+  final String bookingId;
+  final EmergencyController emergency;
+  final NavigationController? navigation;
+  final bool isDemo;
+}
 
 class BookingDetailsScreen extends StatefulWidget {
   const BookingDetailsScreen({
     super.key,
     required this.bookingId,
     this.isDemo = false,
+    this.emergency,
+    this.navigation,
   });
   final String bookingId;
   final bool isDemo;
+  final EmergencyController? emergency;
+  final NavigationController? navigation;
 
   @override
   State<BookingDetailsScreen> createState() => _BookingDetailsScreenState();
@@ -144,6 +166,33 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
           style: Theme.of(context).textTheme.titleLarge,
         ),
         Text('Status: ${booking.status}'),
+        if (widget.navigation != null && widget.emergency != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('Open navigation'),
+            onPressed: () => Navigator.of(context).pushNamed(
+              AppRouter.navigation,
+              arguments: NavigationRouteArguments(
+                widget.navigation!,
+                widget.emergency!,
+                bookingReference: booking.id,
+                isDemo: widget.isDemo,
+              ),
+            ),
+          ),
+        if (widget.emergency != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.sos),
+            label: const Text('Emergency assistance'),
+            onPressed: () => Navigator.of(context).pushNamed(
+              AppRouter.emergency,
+              arguments: EmergencyRouteArguments(
+                widget.emergency!,
+                bookingReference: booking.id,
+                isDemo: widget.isDemo,
+              ),
+            ),
+          ),
         const Text(
           'Mock data only. Not a real reservation, payment, approval, or vehicle handover.',
         ),

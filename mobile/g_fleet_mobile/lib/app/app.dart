@@ -20,7 +20,7 @@ class GFleetApp extends StatefulWidget {
 class _GFleetAppState extends State<GFleetApp> {
   final _bookings = BookingStore();
   late final CustomerAuthController _auth;
-  String? _lastUserId;
+  ({String userId, bool isBackend})? _lastOwner;
   int _navigationEpoch = 0;
 
   @override
@@ -36,11 +36,11 @@ class _GFleetAppState extends State<GFleetApp> {
 
   void _onAuthChanged() {
     if (!mounted) return;
-    final ownerId = _auth.identity?.isBackend == true
-        ? _auth.identity!.userId
+    final owner = _auth.identity != null
+        ? (userId: _auth.identity!.userId, isBackend: _auth.identity!.isBackend)
         : null;
-    if (_lastUserId != ownerId) {
-      _lastUserId = ownerId;
+    if (_lastOwner != owner) {
+      _lastOwner = owner;
       _bookings.endVisit(notify: false);
       _navigationEpoch++;
     }
