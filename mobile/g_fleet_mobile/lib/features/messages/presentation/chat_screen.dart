@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/widgets/service_availability_notice.dart';
+
 import '../domain/local_message.dart';
 import 'messaging_controller.dart';
 import 'messages_screen.dart';
@@ -71,7 +73,14 @@ class _ChatScreenState extends State<ChatScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              if (controller.loading) const LinearProgressIndicator(),
+              if (controller.loading) ...[
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: const Text('Loading local conversation…'),
+                ),
+                const LinearProgressIndicator(),
+              ],
               Expanded(
                 child: ListView.builder(
                   key: const PageStorageKey('shop-chat-history'),
@@ -90,8 +99,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                 semanticLabel: 'Rental shop avatar',
                               ),
                             ),
-                            Text(
-                              controller.available
+                            ServiceAvailabilityNotice(
+                              availability: controller.available
+                                  ? ServiceAvailability.localPrototype
+                                  : ServiceAvailability.notConfigured,
+                              message: controller.available
                                   ? localMessagingNotice
                                   : unavailableMessagingNotice,
                             ),
@@ -100,8 +112,14 @@ class _ChatScreenState extends State<ChatScreen> {
                                 'Fictional development samples are active.',
                               ),
                             if (controller.loadFailed) ...[
-                              const Text(
-                                'Local conversation could not be loaded.',
+                              ServiceAvailabilityNotice(
+                                availability: controller.loadTimedOut
+                                    ? ServiceAvailability.timedOut
+                                    : ServiceAvailability
+                                          .temporarilyUnavailable,
+                                message: controller.loadTimedOut
+                                    ? 'Local conversation loading timed out. Retry when ready.'
+                                    : 'Local conversation could not be loaded.',
                               ),
                               TextButton(
                                 onPressed: controller.load,
@@ -134,6 +152,12 @@ class _ChatScreenState extends State<ChatScreen> {
                       'Local only. No staff delivery.',
                       textAlign: TextAlign.center,
                     ),
+                    if (controller.saveTimedOut)
+                      const ServiceAvailabilityNotice(
+                        availability: ServiceAvailability.timedOut,
+                        message: 'Local save timed out. Your text is retained. Retry when ready.',
+                        textAlign: TextAlign.center,
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
                       child: Row(
@@ -226,11 +250,15 @@ class _MessageBubble extends StatelessWidget {
               style: Theme.of(context).textTheme.labelSmall,
             ),
             if (customer)
-              Text(switch (message.state) {
-                LocalSendState.sending => 'Saving locally…',
-                LocalSendState.saved => 'Saved locally',
-                LocalSendState.failed => 'Local save failed',
-              }),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(switch (message.state) {
+                  LocalSendState.sending => 'Saving locally…',
+                  LocalSendState.saved => 'Saved locally',
+                  LocalSendState.failed => 'Local save failed',
+                }),
+              ),
             if (message.state == LocalSendState.failed)
               TextButton(
                 onPressed: controller.sending || !controller.available

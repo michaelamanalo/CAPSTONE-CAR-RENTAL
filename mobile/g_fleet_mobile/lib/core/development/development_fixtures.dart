@@ -131,3 +131,15 @@ class DevelopmentMessageFixture {
   final bool unread;
   final bool simulateFailure;
 }
+
+// Explicit opt-in examples; never represent server events.
+enum DevelopmentNotificationScenario {
+  empty,
+  multipleUnread,
+  mixed,
+  longText,
+  booking,
+  message,
+  fictionalEmergency,
+  missingRecord,
+}

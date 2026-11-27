@@ -18,12 +18,18 @@ class LandingScreen extends StatelessWidget {
         children: [
           const CustomerAuthNotice(),
           FilledButton(
-            onPressed: () => Navigator.of(context).pushNamed(AppRouter.home),
+            onPressed: () {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
+              Navigator.of(context).pushNamed(AppRouter.home);
+            },
             child: const Text('Continue'),
           ),
           if (kDebugMode)
             TextButton(
-              onPressed: () => Navigator.of(context).pushNamed(AppRouter.login),
+              onPressed: () {
+                if (ModalRoute.of(context)?.isCurrent != true) return;
+                Navigator.of(context).pushNamed(AppRouter.login);
+              },
               child: const Text('Development Login'),
             ),
         ],

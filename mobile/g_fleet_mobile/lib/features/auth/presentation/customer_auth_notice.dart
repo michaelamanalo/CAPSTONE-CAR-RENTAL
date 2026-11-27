@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/service_availability_notice.dart';
+
 import '../customer_auth.dart';
 import '../customer_auth_scope.dart';
 
@@ -16,8 +18,12 @@ class CustomerAuthNotice extends StatelessWidget {
       CustomerAuthStatus.establishing,
     ].contains(status);
     if (status == CustomerAuthStatus.authenticated) {
-      return const Text(
-        'Customer session connected. Bookings here remain local examples.',
+      return Semantics(
+        container: true,
+        liveRegion: true,
+        child: const Text(
+          'Customer session verified. Bookings here remain local examples.',
+        ),
       );
     }
     final message = switch (status) {
@@ -36,7 +42,20 @@ class CustomerAuthNotice extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(message, textAlign: TextAlign.center),
+        ServiceAvailabilityNotice(
+          availability: switch (status) {
+            CustomerAuthStatus.configurationUnavailable =>
+              ServiceAvailability.notConfigured,
+            CustomerAuthStatus.networkUnavailable || CustomerAuthStatus.error =>
+              ServiceAvailability.temporarilyUnavailable,
+            CustomerAuthStatus.recoveryRequired =>
+              ServiceAvailability.authenticationRequired,
+            CustomerAuthStatus.preview => ServiceAvailability.localPrototype,
+            _ => ServiceAvailability.unknown,
+          },
+          message: message,
+          textAlign: TextAlign.center,
+        ),
         if (busy) const LinearProgressIndicator(),
         if (!busy && status != CustomerAuthStatus.preview)
           TextButton(

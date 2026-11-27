@@ -471,9 +471,23 @@ void main() {
         Theme.of(tester.element(find.byType(NavigationScreen))).brightness,
         brightness,
       );
-      await tester.scrollUntilVisible(find.text('Preview route'), 300);
+      final pageScroll = find
+          .descendant(
+            of: find.byType(NavigationScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Preview route'),
+        300,
+        scrollable: pageScroll,
+      );
       await tapVisible(tester, find.text('Preview route'));
-      await tester.scrollUntilVisible(find.text('Emergency assistance'), 300);
+      await tester.scrollUntilVisible(
+        find.text('Emergency assistance'),
+        300,
+        scrollable: pageScroll,
+      );
       await tapVisible(tester, find.text('Emergency assistance'));
       expect(tester.takeException(), isNull);
     });

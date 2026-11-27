@@ -18,6 +18,18 @@ class DevelopmentSeedController extends ChangeNotifier {
   final int visitId;
   final DateTime referenceTime;
   final bool Function() canSeed;
+  int notificationRevision = 0;
+  DevelopmentNotificationScenario notificationScenario =
+      DevelopmentNotificationScenario.multipleUnread;
+  void selectNotificationScenario(DevelopmentNotificationScenario value) {
+    if (!available) return;
+    notificationScenario = value;
+    if (_active) {
+      notificationRevision++;
+      notifyListeners();
+    }
+  }
+
   bool _active = false;
   bool _disposed = false;
   int _revision = 0;
@@ -68,6 +80,7 @@ class DevelopmentSeedController extends ChangeNotifier {
     _revision++;
     _emergencyRevision++;
     _navigationRevision++;
+    notificationRevision++;
     notifyListeners();
   }
 
@@ -81,6 +94,7 @@ class DevelopmentSeedController extends ChangeNotifier {
     _revision++;
     _emergencyRevision++;
     _navigationRevision++;
+    notificationRevision++;
     notifyListeners();
   }
 
@@ -91,6 +105,7 @@ class DevelopmentSeedController extends ChangeNotifier {
     _revision++;
     _emergencyRevision++;
     _navigationRevision++;
+    notificationRevision++;
     notifyListeners();
   }
 

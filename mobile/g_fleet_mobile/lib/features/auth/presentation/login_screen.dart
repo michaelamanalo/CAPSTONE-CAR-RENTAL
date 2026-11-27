@@ -23,7 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _continueAsDemo() async {
-    if (!kDebugMode) return;
+    if (!kDebugMode || ModalRoute.of(context)?.isCurrent != true) return;
     FocusScope.of(context).unfocus();
     final session = DemoCustomerSession.start();
     try {

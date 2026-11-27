@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/widgets/service_availability_notice.dart';
 import 'messaging_controller.dart';
 
 String messageTime(DateTime value) {
@@ -40,16 +41,33 @@ class MessagesScreen extends StatelessWidget {
                 'Messages',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
-              Text(
-                controller.available
+              ServiceAvailabilityNotice(
+                availability: controller.available
+                    ? ServiceAvailability.localPrototype
+                    : ServiceAvailability.notConfigured,
+                message: controller.available
                     ? localMessagingNotice
                     : unavailableMessagingNotice,
               ),
               if (controller.developmentActive)
                 const Text('Fictional development samples are active.'),
-              if (controller.loading) const LinearProgressIndicator(),
+              if (controller.loading) ...[
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: const Text('Loading local conversation…'),
+                ),
+                const LinearProgressIndicator(),
+              ],
               if (controller.loadFailed) ...[
-                const Text('Local conversation could not be loaded.'),
+                ServiceAvailabilityNotice(
+                  availability: controller.loadTimedOut
+                      ? ServiceAvailability.timedOut
+                      : ServiceAvailability.temporarilyUnavailable,
+                  message: controller.loadTimedOut
+                      ? 'Local conversation loading timed out. Retry when ready.'
+                      : 'Local conversation could not be loaded.',
+                ),
                 TextButton(
                   onPressed: controller.load,
                   child: const Text('Retry loading'),

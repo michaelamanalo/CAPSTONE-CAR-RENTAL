@@ -19,6 +19,7 @@ class VehicleDetailsScreen extends StatelessWidget {
   final bool isDemo;
 
   Future<void> _startBooking(BuildContext context) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     final confirmed = await Navigator.of(context).pushNamed(
       AppRouter.bookingForm,
       arguments: (vehicle: vehicle, isDemo: kDebugMode && isDemo),

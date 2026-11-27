@@ -5,9 +5,14 @@ import '../../data/sample_vehicles.dart';
 import 'vehicle_card.dart';
 
 class VehicleDashboard extends StatefulWidget {
-  const VehicleDashboard({super.key, required this.onVehicleSelected});
+  const VehicleDashboard({
+    super.key,
+    required this.onVehicleSelected,
+    this.headerAction,
+  });
 
   final ValueChanged<SampleVehicle> onVehicleSelected;
+  final Widget? headerAction;
 
   @override
   State<VehicleDashboard> createState() => _VehicleDashboardState();
@@ -47,7 +52,17 @@ class _VehicleDashboardState extends State<VehicleDashboard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppTheme.fieldSpacing,
             children: [
-              Text('Welcome to G-FLEET', style: theme.textTheme.titleMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Welcome to G-FLEET',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  ?widget.headerAction,
+                ],
+              ),
               Text(
                 'Find your next ride',
                 style: theme.textTheme.headlineMedium,

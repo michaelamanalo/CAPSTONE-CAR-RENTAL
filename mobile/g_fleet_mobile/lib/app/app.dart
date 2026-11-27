@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/connectivity/connectivity_controller.dart';
+import '../core/connectivity/connectivity_indicator.dart';
+import '../core/connectivity/connectivity_service.dart';
+
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import '../features/bookings/data/booking_store.dart';
@@ -10,28 +14,43 @@ import '../features/auth/customer_auth_scope.dart';
 import '../features/auth/data/supabase_customer_auth_repository.dart';
 
 class GFleetApp extends StatefulWidget {
-  const GFleetApp({super.key, this.authRepository});
+  const GFleetApp({super.key, this.authRepository, this.connectivityService});
   final CustomerAuthRepository? authRepository;
+  final ConnectivityService? connectivityService;
 
   @override
   State<GFleetApp> createState() => _GFleetAppState();
 }
 
-class _GFleetAppState extends State<GFleetApp> {
+class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   final _bookings = BookingStore();
   late final CustomerAuthController _auth;
+  late final ConnectivityController _connectivity;
   ({String userId, bool isBackend})? _lastOwner;
   int _navigationEpoch = 0;
 
   @override
   void initState() {
     super.initState();
+    _connectivity = ConnectivityController(
+      widget.connectivityService ?? PlatformConnectivityService(),
+    );
+    WidgetsBinding.instance.addObserver(this);
+    _connectivity.setForeground(
+      WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
     _auth = CustomerAuthController(
       widget.authRepository ??
           const SupabaseAuthConfiguration.environment().createRepository(),
     );
     _auth.addListener(_onAuthChanged);
     _auth.start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _connectivity.setForeground(state == AppLifecycleState.resumed);
   }
 
   void _onAuthChanged() {
@@ -49,6 +68,8 @@ class _GFleetAppState extends State<GFleetApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivity.dispose();
     _auth.removeListener(_onAuthChanged);
     _auth.dispose();
     _bookings.dispose();
@@ -70,6 +91,8 @@ class _GFleetAppState extends State<GFleetApp> {
           themeMode: ThemeMode.system,
           initialRoute: AppRouter.landing,
           routes: AppRouter.routes,
+          builder: (context, child) =>
+              ConnectivityIndicator(controller: _connectivity, child: child!),
         ),
       ),
     );

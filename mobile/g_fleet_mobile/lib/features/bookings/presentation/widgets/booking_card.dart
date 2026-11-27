@@ -25,6 +25,7 @@ class BookingCard extends StatelessWidget {
   final NavigationController? navigation;
 
   void _openDetails(BuildContext context) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pushNamed(
       AppRouter.bookingDetails,

@@ -52,7 +52,31 @@ class DevelopmentTools extends StatelessWidget {
                 onPressed: controller.clear,
                 child: const Text('Clear development sample data'),
               ),
+              DropdownButtonFormField<DevelopmentNotificationScenario>(
+                itemHeight: null,
+                isDense: false,
+                initialValue: controller.notificationScenario,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Notification sample scenario',
+                ),
+                items: DevelopmentNotificationScenario.values
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(value.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    controller.selectNotificationScenario(value);
+                  }
+                },
+              ),
               DropdownButtonFormField<DevelopmentNavigationScenario>(
+                itemHeight: null,
+                isDense: false,
                 initialValue: controller.navigationScenario,
                 isExpanded: true,
                 decoration: const InputDecoration(
@@ -72,6 +96,8 @@ class DevelopmentTools extends StatelessWidget {
               ),
               if (emergency != null)
                 DropdownButtonFormField<DevelopmentEmergencyScenario>(
+                  itemHeight: null,
+                  isDense: false,
                   initialValue: controller.emergencyScenario,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -93,6 +119,8 @@ class DevelopmentTools extends StatelessWidget {
                 ),
               if (messaging != null) ...[
                 DropdownButtonFormField<DevelopmentMessageScenario>(
+                  itemHeight: null,
+                  isDense: false,
                   initialValue: controller.messageScenario,
                   isExpanded: true,
                   decoration: const InputDecoration(

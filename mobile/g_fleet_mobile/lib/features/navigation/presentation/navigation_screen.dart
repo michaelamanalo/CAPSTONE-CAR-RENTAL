@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/widgets/service_availability_notice.dart';
+
 import '../../../app/router/app_router.dart';
 import '../../../core/location/location_preview.dart';
 import '../../../core/location/location_actions.dart';
@@ -117,8 +119,9 @@ class _NavigationScreenState extends State<NavigationScreen>
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text(
-                    'Live map services are not configured. No real routes or turn-by-turn navigation are available.',
+                  const ServiceAvailabilityNotice(
+                    availability: ServiceAvailability.notConfigured,
+                    message: 'Live map services are not configured. No real routes or turn-by-turn navigation are available.',
                   ),
                   const SizedBox(height: 12),
                   Text(

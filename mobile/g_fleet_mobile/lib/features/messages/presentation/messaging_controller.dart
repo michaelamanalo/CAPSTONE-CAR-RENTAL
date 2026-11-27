@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/development/development_seed_controller.dart';
@@ -19,6 +21,8 @@ final class MessagingController extends ChangeNotifier {
   bool _disposed = false;
   bool loading = false;
   bool loadFailed = false;
+  bool loadTimedOut = false;
+  bool saveTimedOut = false;
   bool sending = false;
   bool _reading = false;
   bool _failNextSave = false;
@@ -56,13 +60,21 @@ final class MessagingController extends ChangeNotifier {
     final revision = ++_loadRevision;
     loading = true;
     loadFailed = false;
+    loadTimedOut = false;
     notifyListeners();
     try {
-      final loaded = await repository.load();
+      final loaded = await repository.load().timeout(
+        const Duration(seconds: 15),
+      );
       if (!available || revision != _loadRevision) return;
       // Fixtures belong to the current seed revision, never an older load.
       for (final message in loaded.where((m) => !m.seeded)) {
         _messages.putIfAbsent(message.id, () => message);
+      }
+    } on TimeoutException {
+      if (available && revision == _loadRevision) {
+        loadFailed = true;
+        loadTimedOut = true;
       }
     } catch (_) {
       if (available && revision == _loadRevision) loadFailed = true;
@@ -104,6 +116,7 @@ final class MessagingController extends ChangeNotifier {
   }) async {
     final seedRevision = _seedRevision;
     sending = true;
+    saveTimedOut = false;
     _messages[message.id] = message.copyWith(state: LocalSendState.sending);
     notifyListeners();
     try {
@@ -114,15 +127,18 @@ final class MessagingController extends ChangeNotifier {
         _failNextSave = false;
         throw StateError('Debug local save failure');
       }
-      final saved = await repository.save(message);
+      final saved = await repository
+          .save(message)
+          .timeout(const Duration(seconds: 15));
       if (!available) return;
       if (message.seeded && seedRevision != _seedRevision) return;
       // A cleared/replaced seed must not return after an asynchronous retry.
       if (_messages.containsKey(message.id)) _messages[message.id] = saved;
       if (_draft == submittedDraft) _draft = '';
-    } catch (_) {
+    } catch (error) {
       if (!available) return;
       if (message.seeded && seedRevision != _seedRevision) return;
+      saveTimedOut = error is TimeoutException;
       if (_messages.containsKey(message.id)) {
         _messages[message.id] = message.copyWith(state: LocalSendState.failed);
       }

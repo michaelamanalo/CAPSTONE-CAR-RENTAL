@@ -559,3 +559,42 @@ process-local non-incremental Gradle workaround. Android manifest inspection
 confirmed no background/foreground-service permission. Physical Android12 GPS,
 permission/privacy-indicator behavior, profile/release and live integration remain
 pending owner verification. BATCH_04_REPORT.md contains the combined checklist.
+
+## Local Notification Center
+
+Home's dashboard bell opens visit-local notices with unread filters and read
+actions. Saved mock bookings and assistance examples generate local notices;
+backend notification history and push delivery are unavailable. Profile's debug
+Developer Tools require explicit sample loading and include notification scenarios.
+Reset/Clear affect fictional samples and preserve manually generated local notices.
+See [Task020 report](TASK_020_REPORT.md) and
+[future notification design](docs/NOTIFICATION_INTEGRATION_DESIGN.md).
+
+## Connectivity and local recovery
+
+The app observes network interfaces only while foregrounded. Offline/unknown
+indicators leave local browsing, bookings, messages and SOS preparation usable;
+an available interface does not verify internet, authentication or map services.
+Connectivity changes trigger no auth retry, synchronization, sending or GPS capture.
+Message load/save and local SOS saves time out after15seconds with retained text
+and explicit duplicate-safe retry. Real maps/staff messaging/notification history/
+emergency delivery remain unconfigured. See
+[offline architecture](docs/OFFLINE_AND_CONNECTIVITY_DESIGN.md) and
+[Task021 report](TASK_021_REPORT.md). Physical Android verification remains pending.
+
+## Frontend refinement and integration readiness
+
+Queued entry actions now preserve a single destination and local booking visit.
+Auth/message/SOS statuses have meaningful announcements; GPS and saved-assistance
+states use readable labels. Developer Tools scenario menus support enlarged text.
+The existing theme and four tabs remain. See [Task022 report](TASK_022_REPORT.md)
+and the [eleven-feature readiness matrix](docs/MOBILE_INTEGRATION_READINESS.md).
+Production backend/maps/guidance and physical Android accessibility/GPS checks
+remain pending; local examples do not synchronize automatically.
+
+Batch05 final verification:288 tests passed; final analysis clean; formatting110
+files/0 changes; Android debug APK compiled with the documented process-local
+Gradle workaround. Normal network-state access is the only new Android permission;
+no push/background-location/foreground-service permission was added. See
+BATCH_05_REPORT.md for the pending owner Android/GPS/accessibility checklist and
+docs/MOBILE_INTEGRATION_READINESS.md for the eleven-feature production prerequisites.

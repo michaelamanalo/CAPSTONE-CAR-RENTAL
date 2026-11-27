@@ -4,6 +4,7 @@ import 'package:g_fleet_mobile/app/app.dart';
 
 Future<void> openHome(WidgetTester tester) async {
   await tester.pumpWidget(const GFleetApp());
+  await tester.ensureVisible(find.text('Continue'));
   await tester.tap(find.text('Continue'));
   await tester.pumpAndSettle();
 }
@@ -110,6 +111,7 @@ void main() {
     await tester.pump();
     expect(find.text('No sample vehicles found'), findsOneWidget);
     expect(find.text('Toyota Vios'), findsNothing);
+    await tester.ensureVisible(find.byTooltip('Clear search'));
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pump();
     expect(find.text('No sample vehicles found'), findsNothing);

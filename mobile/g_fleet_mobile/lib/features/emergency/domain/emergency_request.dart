@@ -18,6 +18,16 @@ enum LocalEmergencyState {
   localSaveFailed,
 }
 
+extension LocalEmergencyStateLabel on LocalEmergencyState {
+  String get label => switch (this) {
+    LocalEmergencyState.draft => 'Draft',
+    LocalEmergencyState.preparingLocation => 'Preparing location',
+    LocalEmergencyState.savingLocally => 'Saving locally',
+    LocalEmergencyState.savedLocally => 'Saved locally',
+    LocalEmergencyState.localSaveFailed => 'Local save failed',
+  };
+}
+
 final class EmergencyRequest {
   const EmergencyRequest({
     required this.id,

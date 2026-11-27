@@ -170,28 +170,34 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
           OutlinedButton.icon(
             icon: const Icon(Icons.map_outlined),
             label: const Text('Open navigation'),
-            onPressed: () => Navigator.of(context).pushNamed(
-              AppRouter.navigation,
-              arguments: NavigationRouteArguments(
-                widget.navigation!,
-                widget.emergency!,
-                bookingReference: booking.id,
-                isDemo: widget.isDemo,
-              ),
-            ),
+            onPressed: () {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
+              Navigator.of(context).pushNamed(
+                AppRouter.navigation,
+                arguments: NavigationRouteArguments(
+                  widget.navigation!,
+                  widget.emergency!,
+                  bookingReference: booking.id,
+                  isDemo: widget.isDemo,
+                ),
+              );
+            },
           ),
         if (widget.emergency != null)
           OutlinedButton.icon(
             icon: const Icon(Icons.sos),
             label: const Text('Emergency assistance'),
-            onPressed: () => Navigator.of(context).pushNamed(
-              AppRouter.emergency,
-              arguments: EmergencyRouteArguments(
-                widget.emergency!,
-                bookingReference: booking.id,
-                isDemo: widget.isDemo,
-              ),
-            ),
+            onPressed: () {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
+              Navigator.of(context).pushNamed(
+                AppRouter.emergency,
+                arguments: EmergencyRouteArguments(
+                  widget.emergency!,
+                  bookingReference: booking.id,
+                  isDemo: widget.isDemo,
+                ),
+              );
+            },
           ),
         const Text(
           'Mock data only. Not a real reservation, payment, approval, or vehicle handover.',

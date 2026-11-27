@@ -39,6 +39,7 @@ final class EmergencyController extends ChangeNotifier {
   int _nextId = 0;
   int _seedRevision = -1;
   bool _failNext = false;
+  bool saveTimedOut = false;
   PhoneLocationResult? _fixture;
   final List<EmergencyRequest> _seeded = [];
   final List<EmergencyRequest> _manual = [];
@@ -164,6 +165,7 @@ final class EmergencyController extends ChangeNotifier {
     );
     final request = current!;
     state = LocalEmergencyState.savingLocally;
+    saveTimedOut = false;
     notifyListeners();
     try {
       await Future<void>.value();
@@ -172,14 +174,17 @@ final class EmergencyController extends ChangeNotifier {
         _failNext = false;
         throw StateError('Debug fixture failure');
       }
-      final saved = await repository.save(request);
+      final saved = await repository
+          .save(request)
+          .timeout(const Duration(seconds: 15));
       if (!available) return;
       current = saved;
       _manual.removeWhere((r) => r.id == saved.id);
       _manual.add(saved);
       state = LocalEmergencyState.savedLocally;
-    } catch (_) {
+    } catch (error) {
       if (!available) return;
+      saveTimedOut = error is TimeoutException;
       current = request.withState(LocalEmergencyState.localSaveFailed);
       state = LocalEmergencyState.localSaveFailed;
     } finally {

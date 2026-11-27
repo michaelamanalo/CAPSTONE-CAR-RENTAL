@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/service_availability_notice.dart';
+
 import '../../../core/location/location_preview.dart';
 import '../../../core/location/location_actions.dart';
 import '../domain/emergency_request.dart';
@@ -148,8 +150,15 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                   spacing: 16,
                   children: [
                     const Icon(Icons.sos, size: 48),
-                    const Text(localEmergencyNotice),
-                    if (!c.available) const Text(unavailableEmergencyNotice),
+                    const ServiceAvailabilityNotice(
+                      availability: ServiceAvailability.localPrototype,
+                      message: localEmergencyNotice,
+                    ),
+                    if (!c.available)
+                      const ServiceAvailabilityNotice(
+                        availability: ServiceAvailability.notConfigured,
+                        message: unavailableEmergencyNotice,
+                      ),
                     const Text(
                       'Provisional assistance categories for this demonstration.',
                     ),
@@ -200,16 +209,26 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                       onRequest: c.prepareLocation,
                     ),
                     if (c.busy) const LinearProgressIndicator(),
-                    Text(switch (c.state) {
-                      LocalEmergencyState.draft => 'Draft',
-                      LocalEmergencyState.preparingLocation =>
-                        'Preparing location',
-                      LocalEmergencyState.savingLocally => 'Saving locally',
-                      LocalEmergencyState.savedLocally =>
-                        'Saved locally. No staff delivery.',
-                      LocalEmergencyState.localSaveFailed =>
-                        'Local save failed. Your details are retained.',
-                    }),
+                    if (c.saveTimedOut &&
+                        c.state == LocalEmergencyState.localSaveFailed)
+                      const ServiceAvailabilityNotice(
+                        availability: ServiceAvailability.timedOut,
+                        message: 'Local save timed out. Your preparation is retained; review and retry when ready.',
+                      ),
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Text(switch (c.state) {
+                        LocalEmergencyState.draft => 'Draft',
+                        LocalEmergencyState.preparingLocation =>
+                          'Preparing location',
+                        LocalEmergencyState.savingLocally => 'Saving locally',
+                        LocalEmergencyState.savedLocally =>
+                          'Saved locally. No staff delivery.',
+                        LocalEmergencyState.localSaveFailed =>
+                          'Local save failed. Your details are retained.',
+                      }),
+                    ),
                     if (c.current != null)
                       Text('Local reference: ${c.current!.id}'),
                     FilledButton.icon(
@@ -249,7 +268,9 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                                 'Fictional development request: ${request.id}',
                               ),
                               Text(request.description),
-                              Text('Local sample state: ${request.state.name}'),
+                              Text(
+                                'Local sample state: ${request.state.label}',
+                              ),
                               if (request.fictionalAcknowledgment)
                                 const Text(
                                   'Fictional staff acknowledgment sample. No real staff saw this request.',
