@@ -21,14 +21,15 @@
   },
   "scripts": {
     "start": "react-scripts start",
+    "start:staging": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/start-staging-frontend.ps1",
     "server": "node server.js",
     "prototype": "node prototype/serve.cjs",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "test:server": "node --test server.test.cjs",
+    "test:server": "node --test server.test.cjs server.booking.test.cjs server.config.test.cjs server.frontend-proxy.test.cjs",
+    "test:booking-staging": "node --test server.booking.staging.test.cjs",
     "eject": "react-scripts eject"
   },
-  "proxy": "http://127.0.0.1:4000",
   "eslintConfig": {
     "extends": [
       "react-app",
