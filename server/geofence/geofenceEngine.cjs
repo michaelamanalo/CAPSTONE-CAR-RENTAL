@@ -56,10 +56,21 @@ function validateGeofence(geofence) {
   const ring = geofence.coordinates[0];
   if (!Array.isArray(ring) || ring.length < 4 || ring.length > 200 || !ring.every(pair => Array.isArray(pair) && pair.length === 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1]) && Math.abs(pair[0]) <= 180 && Math.abs(pair[1]) <= 90)) return { valid: false, error: 'Polygon needs at least three valid vertices and no more than 199.' };
   if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) return { valid: false, error: 'Close the polygon by completing it at the first vertex.' };
+  if (ring.slice(0, -1).some((position, index, points) => position[0] === points[(index + 1) % points.length][0] && position[1] === points[(index + 1) % points.length][1])) return { valid: false, error: 'Polygon edges must have distinct endpoints.' };
   const area = Math.abs(ring.slice(0, -1).reduce((sum, [x, y], index, points) => { const [nextX, nextY] = points[(index + 1) % points.length]; return sum + x * nextY - nextX * y; }, 0));
   if (area < 1e-10) return { valid: false, error: 'Polygon area must be greater than zero.' };
   const orientation = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  const segmentsIntersect = (a, b, c, d) => orientation(a, b, c) * orientation(a, b, d) < 0 && orientation(c, d, a) * orientation(c, d, b) < 0;
+  const onSegment = (a, b, point) => point[0] >= Math.min(a[0], b[0]) - 1e-12 && point[0] <= Math.max(a[0], b[0]) + 1e-12
+    && point[1] >= Math.min(a[1], b[1]) - 1e-12 && point[1] <= Math.max(a[1], b[1]) + 1e-12;
+  const segmentsIntersect = (a, b, c, d) => {
+    const abC = orientation(a, b, c); const abD = orientation(a, b, d);
+    const cdA = orientation(c, d, a); const cdB = orientation(c, d, b);
+    if (abC * abD < 0 && cdA * cdB < 0) return true;
+    return (Math.abs(abC) <= 1e-12 && onSegment(a, b, c))
+      || (Math.abs(abD) <= 1e-12 && onSegment(a, b, d))
+      || (Math.abs(cdA) <= 1e-12 && onSegment(c, d, a))
+      || (Math.abs(cdB) <= 1e-12 && onSegment(c, d, b));
+  };
   for (let a = 0; a < ring.length - 1; a += 1) for (let b = a + 1; b < ring.length - 1; b += 1) {
     if (Math.abs(a - b) <= 1 || (a === 0 && b === ring.length - 2)) continue;
     if (segmentsIntersect(ring[a], ring[a + 1], ring[b], ring[b + 1])) return { valid: false, error: 'Polygon edges cannot cross each other.' };
@@ -78,17 +89,21 @@ function contains(geofence, point) {
 }
 
 class GeofenceEngine {
-  constructor({ confirmationPoints = 2, staleAfterMs = 5 * 60 * 1000, jitterToleranceMeters = 15, futureToleranceMs = 30_000, now = () => Date.now() } = {}) {
+  constructor({ confirmationPoints = 2, staleAfterMs = 5 * 60 * 1000, jitterToleranceMeters = 15, futureToleranceMs = 30_000, maxAccuracyMeters = 100, maxImpliedSpeedKmh = 220, now = () => Date.now() } = {}) {
     this.confirmationPoints = confirmationPoints;
     this.staleAfterMs = staleAfterMs;
     this.jitterToleranceMeters = jitterToleranceMeters;
     this.futureToleranceMs = futureToleranceMs;
+    this.maxAccuracyMeters = maxAccuracyMeters;
+    this.maxImpliedSpeedKmh = maxImpliedSpeedKmh;
     this.now = now;
     this.lastTimestamp = new Map();
     this.candidates = new Map();
     this.incidents = [];
     this.seenUpdates = new Set();
     this.vehicleStates = new Map();
+    this.lastPoints = new Map();
+    this.boundaryStates = new Map();
   }
 
   evaluate({ vehicleId, geofence, point, updateId }) {
@@ -103,6 +118,16 @@ class GeofenceEngine {
     if (instant <= (this.lastTimestamp.get(key) || 0)) return { ignored: 'out_of_order_update' };
     this.seenUpdates.add(updateKey);
     this.lastTimestamp.set(key, instant);
+    const accuracy = point.accuracyMeters ?? point.accuracy;
+    if (accuracy !== undefined && accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0)) return { ignored: 'invalid_gps_accuracy' };
+    if (Number.isFinite(accuracy) && accuracy > this.maxAccuracyMeters) return { ignored: 'poor_gps_accuracy' };
+    const previous = this.lastPoints.get(key);
+    if (previous && ['tracker', 'mobile_fallback'].includes(point.source)) {
+      const elapsed = instant - previous.instant;
+      if (elapsed > 0 && elapsed <= 5 * 60 * 1000
+        && distanceMeters(previous.point, point) / 1000 / (elapsed / 3600000) > this.maxImpliedSpeedKmh) return { ignored: 'implausible_position_jump' };
+    }
+    this.lastPoints.set(key, { instant, point: { latitude: point.latitude, longitude: point.longitude } });
     if (boundaryDistanceMeters(geofence, point) <= this.jitterToleranceMeters) return { ignored: 'boundary_jitter' };
     const inside = contains(geofence, point);
     const violation = geofence.kind === 'restricted' ? inside : !inside;
@@ -138,6 +163,7 @@ class GeofenceEngine {
       violationType: geofence.kind === 'restricted' ? 'restricted_area_entry' : 'permitted_area_exit',
       status: 'active', createdAt: point.timestamp, coordinates: { latitude: point.latitude, longitude: point.longitude },
       source: point.source || 'simulation', demo: point.demo === true, acknowledgedAt: null,
+      provisional: point.provisional === true || ['mobile', 'mobile_fallback'].includes(point.source),
     };
     this.incidents.push(incident);
     return { event: 'incident.created', incident: { ...incident } };
@@ -155,7 +181,52 @@ class GeofenceEngine {
     if (instant <= (this.lastTimestamp.get(key) || 0)) return { ignored: 'out_of_order_update' };
     this.seenUpdates.add(updateKey);
     this.lastTimestamp.set(key, instant);
+    const accuracy = point.accuracyMeters ?? point.accuracy;
+    if (accuracy !== undefined && accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0)) return { ignored: 'invalid_gps_accuracy' };
+    if (Number.isFinite(accuracy) && accuracy > this.maxAccuracyMeters) return { ignored: 'poor_gps_accuracy' };
+    const previous = this.lastPoints.get(key);
+    if (previous && ['tracker', 'mobile_fallback'].includes(point.source)) {
+      const elapsed = instant - previous.instant;
+      if (elapsed > 0 && elapsed <= 5 * 60 * 1000
+        && distanceMeters(previous.point, point) / 1000 / (elapsed / 3600000) > this.maxImpliedSpeedKmh) return { ignored: 'implausible_position_jump' };
+    }
+    this.lastPoints.set(key, { instant, point: { latitude: point.latitude, longitude: point.longitude } });
     const activeFences = geofences.filter(fence => fence.active !== false);
+    const transitions = [];
+    for (const fence of activeFences) {
+      const fenceKey = `${vehicleId}:${fence.id}`;
+      const inside = contains(fence, point);
+      if (boundaryDistanceMeters(fence, point) <= this.jitterToleranceMeters) continue;
+      let boundary = this.boundaryStates.get(fenceKey);
+      if (!boundary) {
+        this.boundaryStates.set(fenceKey, { inside: null, candidateInside: inside, count: 1 });
+        continue;
+      }
+      if (boundary.inside === null) {
+        if (boundary.candidateInside === inside) boundary.count += 1;
+        else { boundary.candidateInside = inside; boundary.count = 1; }
+        if (boundary.count >= this.confirmationPoints) this.boundaryStates.set(fenceKey, { inside, candidateInside: null, count: 0 });
+        continue;
+      }
+      if (boundary.inside === inside) {
+        boundary.candidateInside = null;
+        boundary.count = 0;
+        continue;
+      }
+      if (boundary.candidateInside === inside) boundary.count += 1;
+      else { boundary.candidateInside = inside; boundary.count = 1; }
+      if (boundary.count >= this.confirmationPoints) {
+        this.boundaryStates.set(fenceKey, { inside, candidateInside: null, count: 0 });
+        transitions.push({
+          geofenceId: fence.id,
+          eventType: inside ? 'entry' : 'exit',
+          sourceEventId: point.sourceEventId || updateId || `${point.timestamp}:${point.latitude}:${point.longitude}`,
+          occurredAt: point.timestamp,
+          latitude: point.latitude,
+          longitude: point.longitude,
+        });
+      }
+    }
     const restricted = activeFences.filter(fence => fence.kind === 'restricted');
     const permitted = activeFences.filter(fence => fence.kind !== 'restricted');
     let insideRestricted = false;
@@ -172,36 +243,83 @@ class GeofenceEngine {
       permittedBoundaryJitter ||= boundaryDistanceMeters(fence, point) <= this.jitterToleranceMeters;
       if (contains(fence, point)) insidePermitted = true;
     }
-    if (!insideRestricted && !insidePermitted && (restrictedBoundaryJitter || permittedBoundaryJitter)) return { ignored: 'boundary_jitter' };
+    if (!insideRestricted && !insidePermitted && (restrictedBoundaryJitter || permittedBoundaryJitter)) return { ignored: 'boundary_jitter', transitions };
     const permittedExit = permitted.length > 0 && !insidePermitted;
     const violation = insideRestricted || permittedExit;
     const violationType = insideRestricted && permittedExit ? 'restricted_area_entry_and_permitted_area_exit'
       : insideRestricted ? 'restricted_area_entry' : 'permitted_area_exit';
+    // The incident should point to the fence whose confirmed boundary exit
+    // closed the permitted-area union, not an arbitrary first configured area.
+    const unionExit = transitions.find(item => item.eventType === 'exit'
+      && permitted.some(fence => String(fence.id) === String(item.geofenceId)));
+    const incidentGeofenceId = insideRestricted ? restrictedFence.id
+      : unionExit?.geofenceId || permitted.find(fence => !contains(fence, point))?.id || null;
     const relevantFenceIds = insideRestricted ? [restrictedFence.id] : permitted.map(fence => fence.id);
     const active = this.incidents.find(item => item.vehicleId === vehicleId && item.status === 'active');
     const candidate = this.vehicleStates.get(key);
     if (active) {
-      if (violation) { this.vehicleStates.set(key, { violation: true, count: 0 }); return { event: 'position.updated', incident: { ...active } }; }
+      if (violation) {
+        const next = candidate?.violation === true && candidate.source === point.source
+          ? { ...candidate, count: candidate.count + 1 }
+          : { violation: true, count: 1, source: point.source };
+        this.vehicleStates.set(key, next);
+        if (next.count < this.confirmationPoints) return { pending: true, insidePermitted, insideRestricted, transitions };
+        if (active.provisional && point.source === 'tracker') {
+          active.provisional = false;
+          active.source = 'tracker';
+          active.confirmedAt = point.timestamp;
+          active.coordinates = { latitude: point.latitude, longitude: point.longitude };
+          return { event: 'incident.confirmed', incident: { ...active }, transitions };
+        }
+        return { event: 'position.updated', incident: { ...active }, transitions };
+      }
+      if (['mobile', 'mobile_fallback'].includes(point.source)) {
+        this.vehicleStates.delete(key);
+        return { event: 'position.updated', incident: { ...active }, transitions, provisionalReturn: true };
+      }
       const next = candidate?.violation === false ? { ...candidate, count: candidate.count + 1 } : { violation: false, count: 1 };
       this.vehicleStates.set(key, next);
-      if (next.count < this.confirmationPoints) return { pending: true, insidePermitted, insideRestricted };
+      if (next.count < this.confirmationPoints) return { pending: true, insidePermitted, insideRestricted, transitions };
       this.vehicleStates.delete(key);
       active.status = 'resolved'; active.returnedAt = point.timestamp; active.returnCoordinates = { latitude: point.latitude, longitude: point.longitude };
-      return { event: 'vehicle.returned', incident: { ...active } };
+      return { event: 'vehicle.returned', incident: { ...active }, transitions };
     }
     const next = candidate?.violation === violation ? { ...candidate, count: candidate.count + 1 } : { violation, count: 1 };
     this.vehicleStates.set(key, next);
-    if (next.count < this.confirmationPoints) return { pending: true, insidePermitted, insideRestricted };
+    if (next.count < this.confirmationPoints) return { pending: true, insidePermitted, insideRestricted, transitions };
     this.vehicleStates.delete(key);
-    if (!violation) return { event: 'position.confirmed', insidePermitted, insideRestricted };
+    if (!violation) return { event: 'position.confirmed', insidePermitted, insideRestricted, transitions };
     const incident = {
-      id: `demo-gf-${crypto.randomUUID()}`, vehicleId, geofenceId: relevantFenceIds[0] || null, geofenceIds: relevantFenceIds,
+      id: `demo-gf-${crypto.randomUUID()}`, vehicleId, geofenceId: incidentGeofenceId, geofenceIds: relevantFenceIds,
       violationType, status: 'active', createdAt: point.timestamp, coordinates: { latitude: point.latitude, longitude: point.longitude },
       source: point.source || 'simulation', demo: point.demo === true, acknowledgedAt: null,
+      provisional: point.provisional === true || ['mobile', 'mobile_fallback'].includes(point.source),
     };
     this.incidents.push(incident);
-    this.vehicleStates.set(key, { violation: true, count: 0 });
-    return { event: 'incident.created', incident: { ...incident } };
+    this.vehicleStates.set(key, { violation: true, count: 0, source: point.source });
+    return { event: 'incident.created', incident: { ...incident }, transitions };
+  }
+
+  hydrateActiveIncidents(rows = []) {
+    if (!Array.isArray(rows)) throw new Error('Persisted incident state must be a list.');
+    for (const row of rows) {
+      const incidentId = row.id || row.alert_id;
+      const vehicleId = row.vehicleId || row.vehicle_id;
+      const geofenceId = row.geofenceId || row.geofence_id;
+      if (!incidentId || !vehicleId || !geofenceId || !['open', 'acknowledged', 'active'].includes(String(row.status || '').toLowerCase())) continue;
+      if (this.incidents.some(item => item.id === incidentId)) continue;
+      this.incidents.push({
+        id: incidentId, vehicleId, geofenceId,
+        geofenceIds: row.geofenceIds || row.geofence_ids || [geofenceId],
+        violationType: row.violationType || row.violation_type,
+        status: 'active', createdAt: row.createdAt || row.occurred_at,
+        coordinates: row.coordinates || { latitude: Number(row.latitude), longitude: Number(row.longitude) },
+        source: row.source || 'tracker', provisional: row.provisional === true || row.is_provisional === true,
+        acknowledgedAt: row.acknowledgedAt || row.acknowledged_at || null,
+        acknowledgedBy: row.acknowledgedBy || row.acknowledged_by || null,
+      });
+    }
+    return this.incidents.length;
   }
 
   acknowledge(incidentId, actor) {

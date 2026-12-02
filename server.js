@@ -11,6 +11,7 @@ const ALERT_FIELDS = 'alert_id,booking_id,vehicle_id,alert_type,latitude,longitu
 const ALERT_RESPONSE_FIELDS = new Set(ALERT_FIELDS.split(','));
 const TELEMETRY_RESPONSE_FIELDS = new Set(['vehicle_id', 'latitude', 'longitude', 'speed', 'timestamp']);
 const { GeofenceSimulator } = require('./server/geofence/simulator.cjs');
+const { validateGeofence } = require('./server/geofence/geofenceEngine.cjs');
 
 function decodeJwtRole(value) {
   const parts = String(value || '').split('.');
@@ -67,18 +68,35 @@ function isolateStagingEnvironment(stagingFileEnv) {
 const BOOKING_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BOOKING_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?$/;
 const BOOKING_RPC_FIELDS = new Set(BOOKING_FIELDS.split(','));
+// Geofence CRUD is intentionally staging-only and disabled by default.
+const GEOFENCE_RPC_ERRORS = new Map([
+  ['GFLEET_GEOFENCE_DISABLED', [503, 'GEOFENCE_DISABLED', 'Geofence persistence is not enabled.']],
+  ['GFLEET_UNAUTHENTICATED', [401, 'UNAUTHENTICATED', 'Authentication is required.']],
+  ['GFLEET_FORBIDDEN', [403, 'FORBIDDEN', 'You cannot manage geofences.']],
+  ['GFLEET_INVALID_GEOFENCE', [400, 'INVALID_GEOFENCE', 'The geofence details are invalid.']],
+  ['GFLEET_INVALID_GEOMETRY', [400, 'INVALID_GEOMETRY', 'The geofence geometry is invalid.']],
+  ['GFLEET_INVALID_VEHICLE', [400, 'INVALID_VEHICLE', 'The vehicle ID is invalid.']],
+  ['GFLEET_VEHICLE_NOT_FOUND', [404, 'VEHICLE_NOT_FOUND', 'The selected vehicle was not found.']],
+  ['GFLEET_GEOFENCE_NOT_FOUND', [404, 'GEOFENCE_NOT_FOUND', 'The geofence was not found.']],
+  ['GFLEET_INVALID_STATUS', [400, 'INVALID_STATUS', 'The incident status filter is invalid.']],
+  ['GFLEET_INVALID_TRANSITION', [409, 'INVALID_TRANSITION', 'The incident cannot be changed from its current state.']],
+  ['GFLEET_GEOFENCE_INCIDENT_NOT_FOUND', [404, 'INCIDENT_NOT_FOUND', 'The geofence incident was not found.']],
+]);
+const GEOFENCE_UUID = BOOKING_UUID;
+
 const BOOKING_RPC_ERRORS = new Map([
   ['GFLEET_BOOKING_DISABLED', [503, 'BOOKING_ENGINE_DISABLED', 'Booking operations are not enabled.']],
   ['GFLEET_UNAUTHENTICATED', [401, 'UNAUTHENTICATED', 'A valid bearer access token is required.']],
   ['GFLEET_FORBIDDEN', [403, 'FORBIDDEN', 'You do not have permission to perform this booking operation.']],
   ['GFLEET_BOOKING_NOT_FOUND', [404, 'BOOKING_NOT_FOUND', 'The booking was not found.']],
-  ['GFLEET_VEHICLE_UNAVAILABLE', [409, 'VEHICLE_UNAVAILABLE', 'The vehicle is not available for the requested dates.']],
-  ['GFLEET_BOOKING_UNAVAILABLE', [409, 'BOOKING_UNAVAILABLE', 'The vehicle is not available for the requested dates.']],
+  ['GFLEET_VEHICLE_UNAVAILABLE', [409, 'VEHICLE_UNAVAILABLE', 'This vehicle is no longer available for the selected rental period.']],
+  ['GFLEET_BOOKING_UNAVAILABLE', [409, 'BOOKING_UNAVAILABLE', 'This vehicle is no longer available for the selected rental period.']],
   ['GFLEET_BOOKING_CONFLICT', [409, 'BOOKING_CONFLICT', 'The booking request conflicts with an existing request.']],
   ['GFLEET_INVALID_TRANSITION', [409, 'INVALID_TRANSITION', 'The booking cannot be changed from its current state.']],
   ['GFLEET_IDEMPOTENCY_KEY_REUSED', [409, 'IDEMPOTENCY_KEY_REUSED', 'The request key was already used for different booking details.']],
   ['GFLEET_INVALID_BOOKING_INPUT', [400, 'INVALID_BODY', 'The booking request is invalid.']],
   ['GFLEET_INVALID_REASON', [400, 'INVALID_REASON', 'A valid reason is required.']],
+  ['GFLEET_CUSTOMER_EXISTS', [409, 'CUSTOMER_EXISTS', 'An active customer profile already uses this contact number. Search for and select that customer.']],
 ]);
 
 class ApiError extends Error {
@@ -166,7 +184,7 @@ function bookingRpcError(errorBody, httpStatus) {
   const rawCode = String(errorBody?.code || '');
   const rawMessage = String(errorBody?.message || '');
   if (rawCode === '23P01') {
-    return new ApiError(409, 'BOOKING_UNAVAILABLE', 'The vehicle is not available for the requested dates.');
+    return new ApiError(409, 'BOOKING_UNAVAILABLE', 'This vehicle is no longer available for the selected rental period.');
   }
   const safe = BOOKING_RPC_ERRORS.get(rawMessage) || BOOKING_RPC_ERRORS.get(rawCode);
   if (safe) return new ApiError(...safe);
@@ -177,12 +195,39 @@ function bookingRpcError(errorBody, httpStatus) {
   return new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
 }
 
+function validGeofenceBody(body, { create = false } = {}) {
+  const allowed = new Set(create
+    ? ['vehicle_id', 'name', 'geometry', 'description', 'active']
+    : ['name', 'geometry', 'description', 'active']);
+  if (Object.keys(body).some(key => !allowed.has(key))) return false;
+  if (create && (typeof body.vehicle_id !== 'string' || !GEOFENCE_UUID.test(body.vehicle_id))) return false;
+  if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 120) return false;
+  if (body.description !== undefined && body.description !== null
+    && (typeof body.description !== 'string' || body.description.length > 1000)) return false;
+  if (body.active !== undefined && typeof body.active !== 'boolean') return false;
+  const geometry = body.geometry;
+  if (!geometry || typeof geometry !== 'object' || Array.isArray(geometry)
+    || !['circle', 'polygon'].includes(geometry.type)
+    || !['permitted', 'restricted'].includes(geometry.kind)) return false;
+  const expectedGeometryKeys = geometry.type === 'circle'
+    ? new Set(['type', 'kind', 'center', 'radiusMeters'])
+    : new Set(['type', 'kind', 'coordinates']);
+  if (Object.keys(geometry).some(key => !expectedGeometryKeys.has(key))) return false;
+  if (geometry.type === 'circle' && (!geometry.center || typeof geometry.center !== 'object'
+    || Array.isArray(geometry.center)
+    || Object.keys(geometry.center).some(key => !['latitude', 'longitude'].includes(key)))) return false;
+  // Reuse the same geometry rules as the evaluator at the untrusted API edge.
+  return validateGeofence({ ...geometry, name: body.name.trim() }).valid;
+}
+
 function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
   // Resolve URL and key from the same injected environment. Staging mode also
   // binds the URL to the explicitly configured staging project ref.
   const supabaseConfig = resolveSupabaseConfig(env);
   const { supabaseUrl, apiKey } = supabaseConfig;
   const bookingEngineEnabled = String(env.BOOKING_ENGINE_ENABLED || '').toLowerCase() === 'true';
+  const geofenceApiEnabled = String(env.GFLEET_GEOFENCE_API_ENABLED || '').toLowerCase() === 'true'
+    && String(env.GFLEET_ENV || '').toLowerCase() === 'staging';
   const geofenceSimulatorEnabled = String(env.GFLEET_GEOFENCE_SIMULATION_ENABLED || '').toLowerCase() === 'true'
     && ['development', 'staging'].includes(String(env.GFLEET_ENV || '').toLowerCase())
     && String(env.NODE_ENV || '').toLowerCase() !== 'production';
@@ -237,6 +282,44 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
       throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
     }
     if (!response.ok) throw bookingRpcError(payload, response.status);
+    return payload;
+  }
+
+  async function geofenceRpc(name, body, identity) {
+    requireConfig();
+    let response;
+    try {
+      response = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers: {
+          apikey: apiKey,
+          Authorization: `Bearer ${identity.accessToken}`,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+    }
+    let payload;
+    try { payload = await response.json(); } catch {
+      throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+    }
+    if (!response.ok) {
+      const code = String(payload?.code || '');
+      const message = String(payload?.message || '');
+      const match = [...GEOFENCE_RPC_ERRORS].find(([error]) => error === code || message.startsWith(error));
+      if (match) throw new ApiError(...match[1]);
+      if (response.status === 401 || response.status === 403) {
+        throw new ApiError(response.status, response.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN',
+          'Geofence access was denied.');
+      }
+      throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+    }
     return payload;
   }
 
@@ -326,14 +409,25 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     const actionMatch = /^\/api\/bookings\/([0-9a-f-]+)\/(approve|reject|cancel|pickup|return)$/.exec(url.pathname);
+    const bookingRouteHistoryMatch = /^\/api\/bookings\/([0-9a-f-]+)\/route-history$/.exec(url.pathname);
+    const staffBookingDetailMatch = /^\/api\/staff\/bookings\/([0-9a-f-]+)$/.exec(url.pathname);
+    const geofenceIdMatch = /^\/api\/geofences\/([0-9a-f-]+)$/.exec(url.pathname);
+    const geofenceArchiveMatch = /^\/api\/geofences\/([0-9a-f-]+)\/archive$/.exec(url.pathname);
+    const geofenceIncidentAckMatch = /^\/api\/geofence-incidents\/([0-9a-f-]+)\/acknowledge$/.exec(url.pathname);
+    const isGeofenceAction = (url.pathname === '/api/geofences' && ['GET', 'POST'].includes(request.method))
+      || (Boolean(geofenceIdMatch) && request.method === 'PUT')
+      || (Boolean(geofenceArchiveMatch) && request.method === 'POST');
+    const isGeofenceIncidentAck = Boolean(geofenceIncidentAckMatch) && request.method === 'POST';
     const availabilityMatch = /^\/api\/vehicles\/([0-9a-f-]+)\/availability$/.exec(url.pathname);
     const isGeofenceSimulator = url.pathname.startsWith('/api/geofence-simulator');
     const isGeofenceSimulatorMethod = (url.pathname === '/api/geofence-simulator/state' && request.method === 'GET')
       || (['/api/geofence-simulator/configure', '/api/geofence-simulator/step', '/api/geofence-simulator/reset'].includes(url.pathname) && request.method === 'POST');
     const isBookingMutation = (url.pathname === '/api/bookings' && request.method === 'POST')
+      || (url.pathname === '/api/staff/bookings' && request.method === 'POST')
+      || (url.pathname === '/api/staff/customers' && request.method === 'POST')
       || (Boolean(actionMatch) && request.method === 'POST');
     const isBookingAvailability = Boolean(availabilityMatch) && request.method === 'GET';
-    if (request.method !== 'GET' && !isBookingMutation && !(isGeofenceSimulator && isGeofenceSimulatorMethod)) {
+    if (request.method !== 'GET' && !isBookingMutation && !isGeofenceAction && !isGeofenceIncidentAck && !(isGeofenceSimulator && isGeofenceSimulatorMethod)) {
       const result = failure(new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
       json(response, result.status, result.body);
       return;
@@ -374,9 +468,168 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
         throw new ApiError(404, 'NOT_FOUND', 'Not found.');
       }
       const identity = await authenticate(request);
+      if (isGeofenceAction) {
+        requireStaff(identity);
+        if (!geofenceApiEnabled) {
+          throw new ApiError(503, 'GEOFENCE_DISABLED', 'Geofence persistence is not enabled.');
+        }
+        if (url.pathname === '/api/geofences' && request.method === 'GET') {
+          const vehicleId = url.searchParams.get('vehicle_id');
+          if (!vehicleId || !GEOFENCE_UUID.test(vehicleId) || [...url.searchParams.keys()].some(k => k !== 'vehicle_id')) {
+            throw new ApiError(400, 'INVALID_QUERY', 'A valid vehicle_id query parameter is required.');
+          }
+          const result = await geofenceRpc('gfleet_geofence_list', { p_vehicle_id: vehicleId }, identity);
+          if (!Array.isArray(result.geofences)) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+          json(response, 200, success(result.geofences));
+          return;
+        }
+        if (geofenceArchiveMatch) {
+          const geofenceId = geofenceArchiveMatch[1];
+          if (!GEOFENCE_UUID.test(geofenceId)) throw new ApiError(400, 'INVALID_ID', 'The geofence ID is invalid.');
+          const body = await readJsonBody(request, { allowEmpty: true });
+          if (Object.keys(body).length !== 0) throw new ApiError(400, 'INVALID_BODY', 'Archiving does not accept body fields.');
+          const data = await geofenceRpc('gfleet_geofence_archive', { p_geofence_id: geofenceId }, identity);
+          json(response, 200, success(data));
+          return;
+        }
+        const create = url.pathname === '/api/geofences' && request.method === 'POST';
+        const geofenceId = create ? null : geofenceIdMatch?.[1];
+        if (!create && (!geofenceId || !GEOFENCE_UUID.test(geofenceId))) {
+          throw new ApiError(400, 'INVALID_ID', 'The geofence ID is invalid.');
+        }
+        const body = await readJsonBody(request);
+        if (!validGeofenceBody(body, { create })) {
+          throw new ApiError(400, 'INVALID_GEOFENCE', 'The geofence details are invalid.');
+        }
+        const params = {
+          ...(create ? { p_vehicle_id: body.vehicle_id } : { p_geofence_id: geofenceId }),
+          p_name: body.name.trim(), p_geometry: body.geometry,
+          p_description: body.description === undefined ? null : body.description,
+          p_active: body.active === undefined ? true : body.active,
+        };
+        const data = await geofenceRpc(create ? 'gfleet_geofence_create' : 'gfleet_geofence_update', params, identity);
+        json(response, create ? 201 : 200, success(data));
+        return;
+      }
+      if (url.pathname === '/api/booking-engine/status' && request.method === 'GET') {
+        requireStaff(identity);
+        const data = await bookingRpc('gfleet_booking_engine_status', {}, identity);
+        json(response, 200, success({ node_enabled: bookingEngineEnabled, database_enabled: data.enabled === true, staff_rpcs_ready: data.staff_rpcs_ready === true, customer_create_ready: data.customer_create_ready === true }));
+        return;
+      }
+      if (url.pathname === '/api/staff/bookings' && request.method === 'GET') {
+        requireStaff(identity);
+        const { limit, offset } = validatePage(url);
+        const status = url.searchParams.get('status');
+        const validStatuses = new Set(['Pending', 'Approved', 'Active', 'Completed', 'Cancelled']);
+        if (status && !validStatuses.has(status)) throw new ApiError(400, 'INVALID_QUERY', 'Status is not a valid booking status.');
+        const search = url.searchParams.get('search') || null;
+        if (search && search.length > 100) throw new ApiError(400, 'INVALID_QUERY', 'Search must be at most 100 characters.');
+        const dateFrom = url.searchParams.get('date_from') || null;
+        const dateTo = url.searchParams.get('date_to') || null;
+        const customerId = url.searchParams.get('customer_id') || null;
+        const vehicleId = url.searchParams.get('vehicle_id') || null;
+        for (const [name, value] of [['customer_id', customerId], ['vehicle_id', vehicleId]]) {
+          if (value && !BOOKING_UUID.test(value)) throw new ApiError(400, 'INVALID_QUERY', `${name} is invalid.`);
+        }
+        if ((dateFrom && !/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) || (dateTo && !/^\d{4}-\d{2}-\d{2}$/.test(dateTo))) {
+          throw new ApiError(400, 'INVALID_QUERY', 'Date filters must use YYYY-MM-DD.');
+        }
+        const data = await bookingRpc('gfleet_booking_staff_list', {
+          p_limit: limit, p_offset: offset, p_status: status, p_search: search,
+          p_date_from: dateFrom, p_date_to: dateTo, p_customer_id: customerId, p_vehicle_id: vehicleId,
+        }, identity);
+        if (!Array.isArray(data.bookings) || !Number.isSafeInteger(Number(data.total_count))) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+        json(response, 200, success(data.bookings, { limit, offset, total_count: Number(data.total_count) }));
+        return;
+      }
+      if (staffBookingDetailMatch && request.method === 'GET') {
+        requireStaff(identity);
+        const bookingId = staffBookingDetailMatch[1];
+        if (!BOOKING_UUID.test(bookingId)) throw new ApiError(400, 'INVALID_ID', 'The booking ID is invalid.');
+        const data = await bookingRpc('gfleet_booking_staff_detail', { p_booking_id: bookingId }, identity);
+        if (!data.booking || !data.customer || !data.vehicle || !Array.isArray(data.status_history)) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+        json(response, 200, success(data));
+        return;
+      }
+      if (bookingRouteHistoryMatch && request.method === 'GET') {
+        requireStaff(identity);
+        const bookingId = bookingRouteHistoryMatch[1];
+        if (!BOOKING_UUID.test(bookingId)) throw new ApiError(400, 'INVALID_ID', 'The booking ID is invalid.');
+        const allowedQuery = new Set(['limit', 'offset']);
+        if ([...url.searchParams.keys()].some(key => !allowedQuery.has(key))) {
+          throw new ApiError(400, 'INVALID_QUERY', 'The route history query is invalid.');
+        }
+        const requestedLimit = Number(url.searchParams.get('limit') || 500);
+        const offset = Number(url.searchParams.get('offset') || 0);
+        if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 500
+          || !Number.isSafeInteger(offset) || offset < 0 || offset > 50000) {
+          throw new ApiError(400, 'INVALID_QUERY', 'Route history paging is outside the supported range.');
+        }
+        const detail = await bookingRpc('gfleet_booking_staff_detail', { p_booking_id: bookingId }, identity);
+        const booking = detail?.booking;
+        if (!booking?.booking_id) throw new ApiError(404, 'NOT_FOUND', 'Booking not found.');
+        const status = String(booking.booking_status || '').toLowerCase();
+        const pickupAt = booking.actual_pickup_at;
+        const returnAt = booking.actual_return_at;
+        const vehicleId = booking.vehicle_id;
+        if (!pickupAt || !BOOKING_UUID.test(String(vehicleId || '')) || !['active', 'completed'].includes(status)) {
+          json(response, 200, success({ points: [], total_count: 0, has_more: false, source: 'Not recorded' }));
+          return;
+        }
+        const endAt = status === 'completed' ? returnAt : new Date().toISOString();
+        if (!endAt || !Number.isFinite(Date.parse(pickupAt)) || !Number.isFinite(Date.parse(endAt)) || Date.parse(endAt) < Date.parse(pickupAt)) {
+          json(response, 200, success({ points: [], total_count: 0, has_more: false, source: 'Not recorded' }));
+          return;
+        }
+        const params = new URLSearchParams({
+          select: 'vehicle_id,latitude,longitude,speed,timestamp',
+          vehicle_id: `eq.${vehicleId}`,
+          and: `(timestamp.gte.${pickupAt},timestamp.lte.${endAt})`,
+          timestamp: 'not.is.null', order: 'timestamp.asc', limit: String(requestedLimit + 1), offset: String(offset),
+        });
+        const rawPoints = await rows('TELEMETRY_LOGS', params, identity);
+        const hasMore = rawPoints.length > requestedLimit;
+        const points = rawPoints.slice(0, requestedLimit).filter(point => {
+          const lat = Number(point.latitude); const lng = Number(point.longitude);
+          return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+            && Date.parse(point.timestamp) >= Date.parse(pickupAt) && Date.parse(point.timestamp) <= Date.parse(endAt);
+        }).map(point => ({
+          latitude: Number(point.latitude), longitude: Number(point.longitude), speed: Number.isFinite(Number(point.speed)) ? Number(point.speed) : null,
+          timestamp: point.timestamp,
+        })).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+        json(response, 200, success({ points, total_count: null, has_more: hasMore, source: 'Not recorded', limit: requestedLimit, offset }));
+        return;
+      }
+      if (url.pathname === '/api/staff/customers' && request.method === 'GET') {
+        requireStaff(identity);
+        const search = url.searchParams.get('search') || '';
+        if (search.trim().length < 2 || search.length > 100) throw new ApiError(400, 'INVALID_QUERY', 'Customer search must contain 2 to 100 characters.');
+        const data = await bookingRpc('gfleet_booking_customer_search', { p_search: search.trim() }, identity);
+        if (!Array.isArray(data.customers)) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+        json(response, 200, success(data.customers));
+        return;
+      }
       if (isBookingMutation || isBookingAvailability) {
+        if (url.pathname === '/api/staff/bookings' || url.pathname === '/api/staff/customers') requireStaff(identity);
         if (!bookingEngineEnabled) {
           throw new ApiError(503, 'BOOKING_ENGINE_DISABLED', 'Booking operations are not enabled.');
+        }
+        if (url.pathname === '/api/staff/customers') {
+          const body = await readJsonBody(request);
+          const allowed = new Set(['name', 'email', 'phone_number']);
+          if (Object.keys(body).some(key => !allowed.has(key)) || typeof body.name !== 'string'
+            || body.name.trim().length < 2 || body.name.trim().length > 120
+            || (body.email !== undefined && body.email !== null && (typeof body.email !== 'string' || body.email.trim().length > 254))
+            || (body.phone_number !== undefined && body.phone_number !== null && (typeof body.phone_number !== 'string' || body.phone_number.trim().length > 40))) {
+            throw new ApiError(400, 'INVALID_BODY', 'A customer name and optional valid contact details are required.');
+          }
+          const created = await bookingRpc('gfleet_booking_customer_create', {
+            p_name: body.name.trim(), p_email: body.email?.trim() || null, p_phone_number: body.phone_number?.trim() || null,
+          }, identity);
+          if (!BOOKING_UUID.test(String(created?.customer_id || ''))) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+          json(response, 201, success({ customer_id: created.customer_id, name: created.name, email: created.email, phone_number: created.phone_number, auth_user_id: null }));
+          return;
         }
         if (isBookingAvailability) {
           const vehicleId = availabilityMatch[1];
@@ -392,6 +645,25 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
           return;
         }
 
+        if (url.pathname === '/api/staff/bookings') {
+          requireStaff(identity);
+          const body = await readJsonBody(request);
+          const allowed = new Set(['customer_id', 'vehicle_id', 'start_date', 'end_date']);
+          if (Object.keys(body).some(key => !allowed.has(key))) throw new ApiError(400, 'INVALID_BODY', 'The request contains unsupported fields.');
+          if (typeof body.customer_id !== 'string' || !BOOKING_UUID.test(body.customer_id)
+            || typeof body.vehicle_id !== 'string' || !BOOKING_UUID.test(body.vehicle_id)
+            || !validBookingInterval(body.start_date, body.end_date)) throw new ApiError(400, 'INVALID_BODY', 'A customer, vehicle, and valid Asia/Manila rental interval are required.');
+          const idempotencyKey = String(request.headers['idempotency-key'] || '');
+          if (!/^[A-Za-z0-9._~-]{8,128}$/.test(idempotencyKey)) throw new ApiError(400, 'INVALID_BODY', 'A valid Idempotency-Key header is required.');
+          const result = await bookingRpc('gfleet_booking_create_staff', {
+            p_customer_id: body.customer_id, p_vehicle_id: body.vehicle_id, p_start_date: body.start_date,
+            p_end_date: body.end_date, p_idempotency_key: idempotencyKey,
+          }, identity);
+          const data = bookingProjection(result?.booking);
+          if (!data?.booking_id) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+          json(response, result.replayed ? 200 : 201, success(data, result.replayed ? { replayed: true } : {}));
+          return;
+        }
         if (url.pathname === '/api/bookings') {
           if (identity.role !== 'customer') requireStaff(identity);
           const body = await readJsonBody(request);
@@ -485,9 +757,35 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
       if (url.pathname === '/api/alerts') {
         requireStaff(identity);
         const { limit, offset } = validatePage(url);
-        const params = new URLSearchParams({ select: ALERT_FIELDS, order: 'timestamp.desc', limit: String(limit), offset: String(offset) });
+        const params = new URLSearchParams({ select: ALERT_FIELDS, order: 'timestamp.desc', limit: '100', offset: '0' });
         const data = (await rows('EMERGENCY_ALERTS', params, identity)).map((row) => pickFields(row, ALERT_RESPONSE_FIELDS));
-        json(response, 200, success(data, { limit, offset }));
+        if (geofenceApiEnabled) {
+          const result = await geofenceRpc('gfleet_geofence_incident_list', { p_status: null }, identity);
+          if (!Array.isArray(result.alerts)) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+          data.push(...result.alerts.map((row) => ({ ...row, alert_type: 'geofence', timestamp: row.occurred_at })));
+          data.sort((a, b) => new Date(b.timestamp || b.occurred_at).getTime() - new Date(a.timestamp || a.occurred_at).getTime());
+        }
+        json(response, 200, success(data.slice(offset, offset + limit), { limit, offset }));
+        return;
+      }
+      if (url.pathname === '/api/geofence-incidents') {
+        requireStaff(identity);
+        if (!geofenceApiEnabled) throw new ApiError(503, 'GEOFENCE_DISABLED', 'Geofence persistence is not enabled.');
+        const status = url.searchParams.get('status');
+        if (status && !['open', 'acknowledged', 'resolved'].includes(status)) throw new ApiError(400, 'INVALID_QUERY', 'Incident status is invalid.');
+        const result = await geofenceRpc('gfleet_geofence_incident_list', { p_status: status || null }, identity);
+        if (!Array.isArray(result.alerts)) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+        json(response, 200, success(result.alerts));
+        return;
+      }
+      if (isGeofenceIncidentAck) {
+        requireStaff(identity);
+        if (!geofenceApiEnabled) throw new ApiError(503, 'GEOFENCE_DISABLED', 'Geofence persistence is not enabled.');
+        const incidentId = geofenceIncidentAckMatch[1];
+        if (!GEOFENCE_UUID.test(incidentId)) throw new ApiError(400, 'INVALID_ID', 'The incident ID is invalid.');
+        await readJsonBody(request, { allowEmpty: true });
+        const result = await geofenceRpc('gfleet_geofence_incident_acknowledge', { p_alert_id: incidentId }, identity);
+        json(response, 200, success(result));
         return;
       }
       if (url.pathname === '/api/staff') {

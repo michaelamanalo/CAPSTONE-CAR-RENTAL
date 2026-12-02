@@ -79,6 +79,64 @@ test('jitter, repeated updates, invalid, missing, stale, and out-of-order points
   assert.equal(instance.incidents.length, 0);
 });
 
+test('rejects poor accuracy and implausible tracker jumps; phone-derived incidents stay provisional', () => {
+  const instance = engine();
+  assert.equal(instance.evaluateVehicle({ vehicleId: 'quality', geofences: [square], point: point(.5, .5, 1, { source: 'tracker', accuracyMeters: 500 }) }).ignored, 'poor_gps_accuracy');
+  instance.evaluateVehicle({ vehicleId: 'quality', geofences: [square], point: point(.5, .5, 2, { source: 'tracker' }) });
+  assert.equal(instance.evaluateVehicle({ vehicleId: 'quality', geofences: [square], point: point(.5, 1.2, 3, { source: 'tracker' }) }).ignored, 'implausible_position_jump');
+  const phone = engine();
+  phone.evaluate({ vehicleId: 'phone', geofence: square, point: point(.5, 1.0002, 1, { source: 'mobile_fallback' }) });
+  const violation = phone.evaluate({ vehicleId: 'phone', geofence: square, point: point(.5, 1.0003, 2, { source: 'mobile_fallback' }) });
+  assert.equal(violation.event, 'incident.created');
+  assert.equal(violation.incident.provisional, true);
+});
+
+test('emits confirmed per-fence exit and entry transitions while permitted areas remain a union', () => {
+  const instance = engine();
+  const second = { ...square, id: 'fence-2', coordinates: [[[.4, .4], [1.4, .4], [1.4, 1.4], [.4, 1.4], [.4, .4]]] };
+  instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(.5, .5, 1, { sourceEventId: 'p1' }) });
+  instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(.5, .5, 2, { sourceEventId: 'p2' }) });
+  instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(.5, 1.2, 3, { sourceEventId: 'p3' }) });
+  const leaveFirst = instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(.5, 1.2, 4, { sourceEventId: 'p4' }) });
+  assert.deepEqual(leaveFirst.transitions.map(item => [item.geofenceId, item.eventType]), [['fence-1', 'exit']]);
+  assert.equal(leaveFirst.event, 'position.confirmed');
+  instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(1.8, 1.8, 5, { sourceEventId: 'p5' }) });
+  const leaveUnion = instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(1.8, 1.8, 6, { sourceEventId: 'p6' }) });
+  assert.deepEqual(leaveUnion.transitions.map(item => [item.geofenceId, item.eventType]), [['fence-2', 'exit']]);
+  assert.equal(leaveUnion.event, 'incident.created');
+  instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(.5, 1.2, 7, { sourceEventId: 'p7' }) });
+  const returnUnion = instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(.5, 1.2, 8, { sourceEventId: 'p8' }) });
+  assert.deepEqual(returnUnion.transitions.map(item => [item.geofenceId, item.eventType]), [['fence-2', 'entry']]);
+  assert.equal(returnUnion.event, 'vehicle.returned');
+  instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(1.8, 1.8, 9, { sourceEventId: 'p9' }) });
+  const laterExit = instance.evaluateVehicle({ vehicleId: 'transition-v', geofences: [square, second], point: point(1.8, 1.8, 10, { sourceEventId: 'p10' }) });
+  assert.equal(laterExit.transitions[0].eventType, 'exit');
+  assert.equal(laterExit.transitions[0].sourceEventId, 'p10');
+});
+
+test('mobile fallback cannot corroborate an incident or resolve it without tracker evidence', () => {
+  const instance = new GeofenceEngine({ confirmationPoints: 2, staleAfterMs: 300_000, now: () => clock + 300_000 });
+  const smallFence = { id: 'small-fence', name: 'Small', type: 'polygon', kind: 'permitted', coordinates: [[[0, 0], [.01, 0], [.01, .01], [0, .01], [0, 0]]] };
+  instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .005, 1, { source: 'mobile_fallback' }) });
+  instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .005, 2, { source: 'mobile_fallback' }) });
+  instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .0103, 32, { source: 'mobile_fallback' }) });
+  const provisional = instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .0103, 62, { source: 'mobile_fallback' }) });
+  assert.equal(provisional.event, 'incident.created');
+  assert.equal(provisional.incident.provisional, true);
+  instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .005, 92, { source: 'mobile_fallback' }) });
+  const phoneReturn = instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .005, 122, { source: 'mobile_fallback' }) });
+  assert.equal(phoneReturn.event, 'position.updated');
+  assert.equal(phoneReturn.incident.status, 'active');
+  instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .0103, 152, { source: 'tracker' }) });
+  const corroborated = instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .0103, 182, { source: 'tracker' }) });
+  assert.equal(corroborated.event, 'incident.confirmed');
+  assert.equal(corroborated.incident.provisional, false);
+  instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .005, 212, { source: 'tracker' }) });
+  const resolved = instance.evaluateVehicle({ vehicleId: 'mobile-lifecycle', geofences: [smallFence], point: point(.005, .005, 242, { source: 'tracker' }) });
+  assert.equal(resolved.event, 'vehicle.returned');
+  assert.equal(resolved.incident.status, 'resolved');
+});
+
 test('restricted geofence entry is a violation and acknowledgement does not resolve it', () => {
   const instance = engine();
   const restricted = { ...square, kind: 'restricted' };

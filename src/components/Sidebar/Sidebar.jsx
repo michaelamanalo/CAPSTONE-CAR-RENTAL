@@ -6,6 +6,7 @@ import './Sidebar.css';
 const items = [
   { label: 'Fleet Tracking', to: '/', icon: <><path d="M3 6h18v13H3z"/><path d="M7 19v2m10-2v2M7 10h.01M17 10h.01M6 16h12"/></> },
   { label: 'Vehicles', to: '/vehicles', icon: <><path d="m3 14 2-6a2 2 0 0 1 2-1.4h10A2 2 0 0 1 19 8l2 6v5h-2v-2H5v2H3z"/><path d="M5 13h14M6.5 16h.01M17.5 16h.01"/></> },
+  { label: 'Bookings', to: '/bookings', icon: <><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M8 13h3m-3 4h7"/></> },
   { label: 'Geofences', to: '/geofences', icon: <><path d="M12 22s8-7 8-12a8 8 0 1 0-16 0c0 5 8 12 8 12Z"/><circle cx="12" cy="10" r="3"/></> },
   { label: 'Trips & Reports', to: '/reports', icon: <><path d="M4 20h16M6 17V9m4 8V4m4 13v-6m4 6V7"/></> },
   { label: 'Alerts', to: '/notifications', icon: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></> },

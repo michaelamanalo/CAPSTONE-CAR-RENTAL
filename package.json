@@ -27,7 +27,7 @@
     "prototype": "node prototype/serve.cjs",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "test:server": "node --test server.test.cjs server.booking.test.cjs server.config.test.cjs server.frontend-proxy.test.cjs",
+    "test:server": "node --test server.test.cjs server.booking.test.cjs server.booking-management.test.cjs server.config.test.cjs server.frontend-proxy.test.cjs server.geofence.test.cjs server/geofence/geofencePhaseA.test.cjs server/geofence/telemetryContract.test.cjs server/geofence/durableProcessor.test.cjs server/geofence/geofenceMigration.test.cjs server/geofence/serviceRoleTransport.test.cjs",
     "test:booking-staging": "node --test server.booking.staging.test.cjs",
     "eject": "react-scripts eject"
   },

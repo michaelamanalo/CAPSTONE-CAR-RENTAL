@@ -10,6 +10,8 @@ import {
 
 import Geofences from './Geofences';
 
+jest.mock('../services/demoMode', () => ({ isDemoMode: true }));
+
 import {
   configureGeofenceSimulation,
   getGeofenceSimulation,
@@ -217,6 +219,7 @@ test(
         name: /Simulate boundary breach/i,
       })
     ).toBeDisabled();
+    expect(configureGeofenceSimulation).not.toHaveBeenCalled();
   }
 );
 
@@ -302,3 +305,67 @@ test(
     );
   }
 );
+
+
+test('disables the simulator if configuration fails after availability succeeds', async () => {
+  configureGeofenceSimulation.mockRejectedValueOnce(new Error('Configuration rejected.'));
+  render(<MemoryRouter><Geofences /></MemoryRouter>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Configuration rejected.');
+  expect(screen.getByRole('button', { name: /Simulate boundary breach/i })).toBeDisabled();
+  expect(stepGeofenceSimulation).not.toHaveBeenCalled();
+});
+
+test('rejects a crossed polygon without saving a demo assignment', async () => {
+  window.sessionStorage.clear();
+  const { getVehicleGeofences, setVehicleGeofences } = require('../services/geofenceDemoStore');
+  setVehicleGeofences('SGT-001', []);
+  render(<MemoryRouter><Geofences /></MemoryRouter>);
+  await waitFor(() => expect(configureGeofenceSimulation).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: /Polygon/ }));
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invalid crossed polygon' } });
+  act(() => {
+    [
+      [8.15, 125.12],
+      [8.18, 125.16],
+      [8.19, 125.12],
+      [8.15, 125.15],
+    ].forEach(([lat, lng]) => globalThis.__gfleetTestMapClick({ latlng: { lat, lng } }));
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save and assign' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Polygon edges cannot cross each other.');
+  expect(getVehicleGeofences('SGT-001')).toEqual([]);
+  expect(configureGeofenceSimulation).toHaveBeenCalledTimes(1);
+});
+
+
+test('requires confirmation before deleting a demo vehicle geofence', async () => {
+  window.sessionStorage.clear();
+  const { getVehicleGeofences, setVehicleGeofences } = require('../services/geofenceDemoStore');
+  setVehicleGeofences('SGT-001', [baseState.geofence]);
+  render(<MemoryRouter><Geofences /></MemoryRouter>);
+  await waitFor(() => expect(configureGeofenceSimulation).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: /Delete Demo permitted service area/ }));
+  expect(getVehicleGeofences('SGT-001')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(getVehicleGeofences('SGT-001')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: /Delete Demo permitted service area/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+  expect(getVehicleGeofences('SGT-001')).toHaveLength(0);
+  expect(await screen.findByText(/removed from Demo Toyota Avanza/)).toBeInTheDocument();
+  expect(configureGeofenceSimulation).toHaveBeenLastCalledWith(expect.objectContaining({ geofences: [] }));
+});
+
+
+test('loads the existing circle radius when editing an assignment', async () => {
+  window.sessionStorage.clear();
+  const { setVehicleGeofences } = require('../services/geofenceDemoStore');
+  setVehicleGeofences('SGT-001', [{
+    id: 'test-circle', name: 'Service Circle', type: 'circle', kind: 'permitted', active: true,
+    center: { latitude: 8.15, longitude: 125.12 }, radiusMeters: 1800,
+  }]);
+  render(<MemoryRouter><Geofences /></MemoryRouter>);
+  await waitFor(() => expect(configureGeofenceSimulation).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByLabelText('Radius')).toHaveValue(1800);
+  expect(screen.getByLabelText('Unit')).toHaveValue('m');
+});

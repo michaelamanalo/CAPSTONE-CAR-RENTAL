@@ -92,7 +92,7 @@ test('create rejects forged identity, price, role fields and malformed/zero inte
   assert.equal(calls.length, 0);
 });
 
-test('customer cannot invoke staff transition; staff invokes only the mapped RPC', async (t) => {
+test('customer is denied transitions; staff invokes each authorized transition RPC', async (t) => {
   calls = []; role = 'customer';
   server = createApiServer({ env: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-key', BOOKING_ENGINE_ENABLED: 'true' }, fetchImpl: mockFetch });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -104,6 +104,20 @@ test('customer cannot invoke staff transition; staff invokes only the mapped RPC
   role = 'staff';
   assert.equal((await action()).status, 200);
   assert.equal(calls[0].name, 'gfleet_booking_approve');
+  const cases = [
+    ['reject', { reason: 'Documents are incomplete.' }, 'gfleet_booking_reject'],
+    ['cancel', {}, 'gfleet_booking_cancel'],
+    ['pickup', undefined, 'gfleet_booking_pickup'],
+    ['return', undefined, 'gfleet_booking_return'],
+  ];
+  for (const [actionName, body, rpcName] of cases) {
+    const response = await fetch(`${baseUrl}/api/bookings/${BOOKING_ID}/${actionName}`, {
+      method: 'POST', headers: { Authorization: 'Bearer valid', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(calls.at(-1).name, rpcName);
+  }
   role = 'customer';
 });
 

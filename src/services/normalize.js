@@ -72,7 +72,7 @@ export function normalizeBooking(row) {
   return {
     id: pick(row, ['booking_id'], '—'),
     customerId,
-    customer: customerName || (customerId ? `Customer ${customerId}` : 'Unknown customer'),
+    customer: customerName || 'Customer details unavailable',
     phone: pick(row, ['customer_phone', 'phone_number', 'phone'], ''),
     email: pick(row, ['customer_email', 'email'], ''),
     vehicleId: pick(row, ['vehicle_id'], '—'),
@@ -81,23 +81,42 @@ export function normalizeBooking(row) {
     end: pick(row, ['end_date'], '—'),
     totalAmount: numOrNull(pick(row, ['total_amount'], null)),
     createdAt: pick(row, ['created_at'], null),
+    actualPickupAt: pick(row, ['actual_pickup_at'], null),
+    actualReturnAt: pick(row, ['actual_return_at'], null),
+    rejectionReason: pick(row, ['rejection_reason'], null),
+    cancellationReason: pick(row, ['cancellation_reason'], null),
+    statusHistory: Array.isArray(row?.status_history) ? row.status_history : [],
+    vehicleName: pick(row, ['vehicle_name'], null),
+    vehiclePlate: pick(row, ['vehicle_plate', 'plate_number'], null),
     status: String(pick(row, ['booking_status'], 'Pending')).toLowerCase(),
   };
 }
 export function normalizeAlert(row) {
   const latitude = numOrNull(pick(row, ['latitude'], null));
   const longitude = numOrNull(pick(row, ['longitude'], null));
+  const geofence = String(pick(row, ['alert_type'], '')).toLowerCase() === 'geofence';
   const status = String(pick(row, ['status'], '')).toLowerCase();
   return {
     id: pick(row, ['alert_id'], '—'),
     bookingId: pick(row, ['booking_id'], null),
     vehicleId: pick(row, ['vehicle_id'], '—'),
-    type: String(pick(row, ['alert_type'], 'geofence')).toLowerCase(),
-    message: pick(row, ['description'], 'No description provided.'),
-    time: pick(row, ['timestamp'], '—'),
+    type: geofence ? 'geofence' : String(pick(row, ['alert_type'], 'geofence')).toLowerCase(),
+    message: pick(row, ['description', 'title'], 'No description provided.'),
+    time: pick(row, ['occurred_at', 'timestamp'], '—'),
     location: latitude !== null && longitude !== null ? `${latitude}, ${longitude}` : '—',
-    acknowledged: Boolean(pick(row, ['acknowledged_at', 'resolved_at'], null))
-      || ['acknowledged', 'resolved'].includes(status),
+    acknowledged: status === 'acknowledged' || status === 'resolved'
+      || Boolean(pick(row, ['acknowledged_at'], null)),
+    incidentStatus: status || null,
+    severity: pick(row, ['severity'], null),
+    geofenceId: pick(row, ['geofence_id'], null),
+    geofenceName: pick(row, ['geofence_name'], null),
+    violationType: pick(row, ['violation_type'], null),
+    source: pick(row, ['source'], null),
+    provisional: Boolean(pick(row, ['is_provisional'], false)),
+    sourceEventId: pick(row, ['source_event_id'], null),
+    acknowledgedBy: pick(row, ['acknowledged_by'], null),
+    acknowledgedAt: pick(row, ['acknowledged_at'], null),
+    resolvedAt: pick(row, ['resolved_at'], null),
   };
 }
 

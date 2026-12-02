@@ -3,6 +3,7 @@ import DemoDeleteButton from '../components/DemoDeleteButton';
 import { useFleetSnapshot } from '../hooks/useFleetSnapshot';
 import { vehicleStatusMeta } from '../services/normalize';
 import { isDemoMode } from '../services/demoMode';
+import { acknowledgeGeofenceIncident } from '../services/api';
 import DataState from '../components/DataState';
 import PageHeader from '../components/PageHeader';
 import './Alerts.css';
@@ -60,8 +61,11 @@ export default function Alerts() {
     ...alert,
     acknowledged: alert.acknowledged || Boolean(acked[alert.id]),
   }));
-  const open = items.filter((alert) => !alert.acknowledged);
-  const visible = showHistory ? items : open;
+  const active = items.filter((alert) => alert.type === 'geofence' && !isDemoMode
+    ? alert.incidentStatus !== 'resolved'
+    : !alert.acknowledged);
+  const pendingAcknowledgement = active.filter((alert) => !alert.acknowledged);
+  const visible = showHistory ? items : active;
   const selectedAlert = items.find((alert) => String(alert.id) === String(selectedAlertId)) || null;
   const selectedVehicle = selectedAlert
     ? vehicles.find((vehicle) => String(vehicle.id) === String(selectedAlert.vehicleId))
@@ -81,11 +85,27 @@ export default function Alerts() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  function acknowledge(alert) {
+  async function acknowledge(alert) {
     if (!alert) return;
+    if (alert.type === 'geofence' && !isDemoMode) {
+      const result = await acknowledgeGeofenceIncident(alert.id);
+      if (!result.success) {
+        setNotice(result.error?.message || 'The incident could not be acknowledged.');
+        return;
+      }
+    }
     setAcked((previous) => ({ ...previous, [alert.id]: true }));
     setSelectedAlertId(null);
-    setNotice(alert.id + ' acknowledged for this session.');
+    setNotice(alert.type === 'geofence' && !isDemoMode ? 'Geofence incident acknowledged.' : alert.id + ' acknowledged for this session.');
+  }
+
+  async function acknowledgeAll() {
+    const durable = pendingAcknowledgement.filter((alert) => alert.type === 'geofence' && !isDemoMode);
+    const results = await Promise.all(durable.map((alert) => acknowledgeGeofenceIncident(alert.id)));
+    const failedIds = new Set(durable.filter((_, index) => !results[index].success).map((alert) => alert.id));
+    const successful = pendingAcknowledgement.filter((alert) => !failedIds.has(alert.id));
+    setAcked((previous) => ({ ...previous, ...Object.fromEntries(successful.map((alert) => [alert.id, true])) }));
+    setNotice(failedIds.size ? `${failedIds.size} incident${failedIds.size === 1 ? '' : 's'} could not be acknowledged.` : 'All active alerts acknowledged.');
   }
 
   if (snapshot.status === 'loading') {
@@ -105,7 +125,7 @@ export default function Alerts() {
         <header className="alerts-card-heading">
           <div>
             <p className="alerts-eyebrow">REQUIRES ACTION</p>
-            <h2 id="active-alerts-title">Active alerts <span>{open.length}</span></h2>
+            <h2 id="active-alerts-title">Active alerts <span>{active.length}</span></h2>
           </div>
           <button
             className="alerts-history-toggle"
@@ -145,18 +165,12 @@ export default function Alerts() {
         </div>
 
         <footer className="alerts-card-footer">
-          <span>{showHistory ? 'Alert history' : open.length + ' open ' + (open.length === 1 ? 'alert' : 'alerts')}</span>
-          {!showHistory && open.length > 0 && (
+          <span>{showHistory ? 'Alert history' : active.length + ' active ' + (active.length === 1 ? 'alert' : 'alerts')}</span>
+          {!showHistory && pendingAcknowledgement.length > 0 && (
             <button
               type="button"
               className="alerts-ack-all"
-              onClick={() => {
-                setAcked((previous) => ({
-                  ...previous,
-                  ...Object.fromEntries(open.map((alert) => [alert.id, true])),
-                }));
-                setNotice('All active alerts acknowledged for this session.');
-              }}
+              onClick={acknowledgeAll}
             >
               Acknowledge all
             </button>
@@ -208,6 +222,16 @@ export default function Alerts() {
                   {selectedAlert.location && selectedAlert.location !== '—' && (
                     <div><dt>Alert location</dt><dd>{selectedAlert.location}</dd></div>
                   )}
+                  {selectedAlert.type === 'geofence' && <>
+                    <div><dt>Geofence</dt><dd>{selectedAlert.geofenceName || selectedAlert.geofenceId || 'Unavailable'}</dd></div>
+                    <div><dt>Violation</dt><dd>{String(selectedAlert.violationType || 'Unknown').replaceAll('_', ' ')}</dd></div>
+                    <div><dt>Severity</dt><dd>{selectedAlert.severity || 'Unknown'}</dd></div>
+                    <div><dt>GPS source</dt><dd>{selectedAlert.source || 'Unknown'}</dd></div>
+                    <div><dt>Classification</dt><dd>{selectedAlert.provisional ? 'Provisional' : 'Confirmed'}</dd></div>
+                    <div><dt>Incident status</dt><dd>{selectedAlert.incidentStatus || 'Unknown'}</dd></div>
+                    <div><dt>Acknowledged</dt><dd>{selectedAlert.acknowledgedAt ? `${formatDate(selectedAlert.acknowledgedAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${selectedAlert.acknowledgedBy || 'Staff'}` : 'No'}</dd></div>
+                    <div><dt>Resolved</dt><dd>{selectedAlert.resolvedAt ? formatDate(selectedAlert.resolvedAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No'}</dd></div>
+                  </>}
                 </dl>
               </article>
 
@@ -233,14 +257,14 @@ export default function Alerts() {
             </div>
 
             <div className="alerts-detail-actions">
-              <span>{isDemoMode ? 'Sample changes stay in this browser.' : 'Acknowledgements apply only while this page remains open.'}</span>
+              <span>{selectedAlert.type === 'geofence' && !isDemoMode ? 'Acknowledgement is saved to the incident record.' : isDemoMode ? 'Sample changes stay in this browser.' : 'Acknowledgements apply only while this page remains open.'}</span>
               {!selectedAlert.acknowledged && <button type="button" onClick={() => acknowledge(selectedAlert)}>Acknowledge alert</button>}
-              <DemoDeleteButton
+              {selectedAlert.type !== 'geofence' && <DemoDeleteButton
                 tableName="EMERGENCY_ALERTS"
                 id={selectedAlert.id}
                 itemName={'alert ' + selectedAlert.id}
                 onDeleted={() => setSelectedAlertId(null)}
-              />
+              />}
             </div>
           </div>
         )}

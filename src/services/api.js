@@ -23,10 +23,72 @@ export async function getVehicles() {
   return requestJson('/api/vehicles');
 }
 
-export async function getBookings() {
+export async function getBookings({ limit = 100, offset = 0, status } = {}) {
   if (isDemoMode) return demoResult('BOOKINGS');
-  return requestJson('/api/bookings?limit=100');
+  const params = new URLSearchParams({ limit: String(Math.min(100, Math.max(1, limit))), offset: String(Math.max(0, offset)) });
+  if (status) params.set('status', status);
+  return requestJson(`/api/bookings?${params.toString()}`);
 }
+
+function queryString(filters = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  return params.toString();
+}
+
+export function getStaffBookings(filters = {}) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Staff booking data is unavailable in demo mode.' }, data: [] });
+  const limit = Math.min(100, Math.max(1, Number(filters.limit) || 50));
+  const offset = Math.max(0, Number(filters.offset) || 0);
+  return requestJson(`/api/staff/bookings?${queryString({ ...filters, limit, offset })}`);
+}
+
+export function getStaffBookingDetails(id) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Booking details are unavailable in demo mode.' }, data: null });
+  return requestJson(`/api/staff/bookings/${encodeURIComponent(id)}`);
+}
+
+export function getBookingRouteHistory(id, { limit = 500, offset = 0 } = {}) {
+  if (isDemoMode) return Promise.resolve({ success: true, data: { points: [], total_count: 0, has_more: false, source: 'Demo records have no GPS history.' } });
+  return requestJson(`/api/bookings/${encodeURIComponent(id)}/route-history?${queryString({ limit, offset })}`);
+}
+
+export function searchBookingCustomers(search) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Customer lookup is unavailable in demo mode.' }, data: [] });
+  return requestJson(`/api/staff/customers?${queryString({ search })}`);
+}
+
+export function createBookingCustomer({ name, email, phone_number }) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Customer records cannot be created in demo mode.' }, data: null });
+  return requestJsonWithOptions('/api/staff/customers', { method: 'POST', body: { name, email: email || null, phone_number: phone_number || null } });
+}
+
+export function getBookingEngineStatus() {
+  if (isDemoMode) return Promise.resolve({ success: true, data: { node_enabled: false, database_enabled: false, staff_rpcs_ready: false, customer_create_ready: false } });
+  return requestJson('/api/booking-engine/status');
+}
+
+export function createStaffBooking(payload, idempotencyKey) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Bookings cannot be created in demo mode.' }, data: null });
+  const body = { customer_id: payload.customer_id, vehicle_id: payload.vehicle_id, start_date: payload.start_date, end_date: payload.end_date };
+  return requestJsonWithOptions('/api/staff/bookings', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body });
+}
+
+export function getVehicleAvailability(vehicleId, startDate, endDate) {
+  const params = queryString({ start_date: startDate, end_date: endDate });
+  return requestJson(`/api/vehicles/${encodeURIComponent(vehicleId)}/availability?${params}`);
+}
+
+function bookingAction(id, action, body) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Booking changes are unavailable in demo mode.' }, data: null });
+  return requestJsonWithOptions(`/api/bookings/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: body || {} });
+}
+
+export const approveBooking = id => bookingAction(id, 'approve');
+export const rejectBooking = (id, reason) => bookingAction(id, 'reject', { reason });
+export const cancelBooking = (id, reason) => bookingAction(id, 'cancel', reason ? { reason } : {});
+export const pickupBooking = id => bookingAction(id, 'pickup');
+export const returnBooking = id => bookingAction(id, 'return');
 
 export async function getFleetLocations() {
   if (isDemoMode) return { success: true, data: getDemoFleetLocations() };
@@ -36,6 +98,11 @@ export async function getFleetLocations() {
 export async function getAlerts() {
   if (isDemoMode) return demoResult('EMERGENCY_ALERTS');
   return requestJson('/api/alerts?limit=100');
+}
+
+export function acknowledgeGeofenceIncident(alertId) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_ONLY', message: 'Demo incidents are session-only.' } });
+  return requestJsonWithOptions(`/api/geofence-incidents/${encodeURIComponent(alertId)}/acknowledge`, { method: 'POST', body: {} });
 }
 
 export async function getStaff() {
@@ -69,4 +136,55 @@ async function requestJson(path, suppliedToken, authenticated = true) {
   } catch {
     return { success: false, error: { code: 'NETWORK_ERROR', message: 'The API is unavailable. Start it with npm run server.' }, data: [] };
   }
+}
+
+async function requestJsonWithOptions(path, options = {}) {
+  try {
+    let accessToken;
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      accessToken = data.session?.access_token;
+    }
+    const headers = {
+      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    };
+    const response = await fetch(path, {
+      ...options,
+      headers: { ...headers, ...(options.headers || {}) },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    });
+    let body;
+    try { body = await response.json(); } catch { body = null; }
+    if (response.ok && body?.success === true) return body;
+    return {
+      success: false,
+      error: body?.error || { code: 'REQUEST_FAILED', message: `Request failed (${response.status}).` },
+      data: null,
+    };
+  } catch {
+    return { success: false, error: { code: 'NETWORK_ERROR', message: 'The API is unavailable. Start it with npm run server.' }, data: null };
+  }
+}
+
+// Real geofence assignments are always fetched from the authenticated API. A
+// failed request is returned to the caller and is never replaced with demo data.
+export function getGeofences(vehicleId) {
+  return requestJson(`/api/geofences?vehicle_id=${encodeURIComponent(vehicleId)}`);
+}
+
+export function createGeofence({ vehicleId, name, geometry, description = null, active = true }) {
+  return requestJsonWithOptions('/api/geofences', {
+    method: 'POST', body: { vehicle_id: vehicleId, name, geometry, description, active },
+  });
+}
+
+export function updateGeofence({ id, name, geometry, description = null, active = true }) {
+  return requestJsonWithOptions(`/api/geofences/${encodeURIComponent(id)}`, {
+    method: 'PUT', body: { name, geometry, description, active },
+  });
+}
+
+export function archiveGeofence(id) {
+  return requestJsonWithOptions(`/api/geofences/${encodeURIComponent(id)}/archive`, { method: 'POST', body: {} });
 }
