@@ -51,3 +51,55 @@ storage/retention, abuse limits and optional verified recovery separately.
 See CUSTOMER_REGISTRATION_DESIGN.md; current implementation uses local/fake
 storage and an unavailable backend adapter only. No live accounts/records,
 Supabase configuration, staff auth or RLS was changed.
+
+## Batch 06 / Task024.1 review package
+Owner audit now documents the existing USERS schema, unique partial
+users_auth_user_id_unique, private.gfleet_core_role(), grants/RLS and booking RPCs
+in SUPABASE_SECURITY_AUDIT.md. Earlier statements that every schema detail is
+unknown are historical. Exact column lengths, triggers/full policies and effective
+function-owner privileges are still unavailable and must be provided/verified.
+
+Proposed signature: public.gfleet_customer_register(p_name text,p_email text,
+p_phone_number text). RETURNS TABLE user_id UUID,auth_user_id UUID,name varchar,
+email varchar,phone_number varchar,role public.role,created_at timestamp without
+time zone,updated_at timestamptz,is_active boolean. PostgREST JSON is a one-row
+array for registration. Owner lookup uses the existing USERS SELECT policy and
+explicit auth_user_id filter; missing returns no row. Never expose another owner.
+
+Files (all pending review, unexecuted):
+- backend_proposals/024_1_customer_register.proposed.sql
+- backend_proposals/024_1_customer_register.rollback.sql
+- backend_proposals/024_1_verify.readonly.sql
+- backend_proposals/024_1_security_tests.md
+
+No extra customer table/index is proposed. Fixed empty search_path, explicit
+qualified objects, signed anonymous claim, server-only identity/role/defaultID/
+timestamps, existing index conflict inference, no update-on-conflict and restricted
+execution isolate this function. Registration must not alter staff/admin/inactive
+profiles. Function-definer ownership/RLS bypass is a backend review prerequisite;
+no automatic owner escalation or table grants are provided. Proposed creation
+created_at uses Manila wall-clock timestamp and updated_at an absolute instant;
+confirm this convention with existing profile triggers before deployment.
+
+Exact varchar bounds are deliberately not guessed. Preflight and runtime catalog
+checks require bounded varchar definitions and enforce actual char lengths. An
+unbounded/missing/different definition blocks this draft for explicit team review.
+A prior same-named function also aborts deployment instead of replacing it.
+No error includes submitted contacts. No automatic merging by email/phone.
+
+Next owner actions: supply sanitized missing definitions; approve function owner,
+input bounds/timestamp/trigger/idempotence and staff compatibility; authorize a
+disposable local security test environment; review/apply only through backend
+workflow after approval. Then separately authorize Task024.2 CAPTCHA provider
+setup/staging anonymous activation/config approval and live tests. This batch does
+none of those actions and makes no live-security claim. Preserve existing booking
+engine and confirm past-pickup/competing-Pending business rules before integration.
+
+Static-review correction: SELECT FOR SHARE requires effective row-lock UPDATE
+privilege (or table ownership) as well as SELECT/INSERT; team must inspect definer
+privileges/RLS, not add broad client grants. Outer sanitizer maps serialization/
+deadlock to GFLEET_REGISTRATION_RETRY and other unexpected failures to unavailable,
+allowlisting only fixed application messages. No SQL runtime validation occurred.
+
+Phone column must support the13-character canonical +639xxxxxxxxx value. Proposed
+preflight rejects a shorter bound rather than altering USERS or guessing a fix.

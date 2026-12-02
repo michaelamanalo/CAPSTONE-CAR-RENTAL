@@ -77,3 +77,14 @@ session/PII storage review, backend authorization and separately authorized live
 A/B-owner/staff tests. Nothing here enables Supabase, changes RLS or creates real
 accounts/records. Physical restart/process-death/keyboard/accessibility and live
 backend checks must be distinguished from fake-repository automated verification.
+
+## Batch06 prepared backend adapter (Task024.1)
+The previous unavailable-only backend boundary is superseded by an injectable
+SDK-backed profile repository. It uses the approved three-input proposed
+public.gfleet_customer_register contract and existing USERS owner read policy.
+No live connection or RPC deployment is performed; default config approval stays
+false and local/demo behavior remains local. Backend failures never import or
+fall back to local profiles. SDK auth/history and twenty-second stale-owner guards
+remain. See SUPABASE_BACKEND_HANDOFF.md, CAPTCHA_PREPARATION.md and Batch06 reports
+for pending server approvals and actual mocked verification. created_at without
+zone is interpreted as proposed Manila wall-clock time; updated_at is an instant.

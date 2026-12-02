@@ -68,3 +68,23 @@ in approved staging before production. SDK usage was checked against the officia
 Flutter references and installed 2.18.3 source.
 [Flutter initialization](https://supabase.com/docs/reference/dart/initializing)
 [Anonymous sign-in](https://supabase.com/docs/reference/dart/auth-signinanonymously)
+
+## Batch 06 staging boundary (December 2, 2026)
+Owner-supplied projects: G-Fleet=production; gfleet-staging=only future development
+integration target. config/staging.local.json exists and git check-ignore confirms
+it is ignored. Contents were not read/printed/modified; the owner reports its
+SUPABASE_AUTH_APPROVED remains false. Do not pass it to live runs or set approval
+true in this batch. No accounts/dashboard/SQL changes are authorized.
+Owner reports anonymous sign-ins/manual identity linking disabled, email
+confirmation enabled, signup enabled, CAPTCHA disabled and anonymous signup rate
+limit30/hour/IP; those settings were not independently inspected by the agent.
+
+Task024.1 adds an SDK-backed profile adapter prepared for USERS owner SELECT and
+three-input gfleet_customer_register RPC. Mock transport verifies it; the proposed
+RPC is not deployed. Existing auth approval gate, SDK persistence/history and
+recovery protections remain authoritative. Local mode and debug demo stay local.
+No local contact profile is automatically uploaded after switching to backend.
+Approval alone is not enough for rollout: backend schema/owner/RLS/CAPTCHA review,
+reviewed migration and separate disposable/staging security verification precede
+Task024.2 authorization. Never use the production project's configuration here.
+See CAPTCHA_PREPARATION.md and backend_proposals/024_1_security_tests.md.

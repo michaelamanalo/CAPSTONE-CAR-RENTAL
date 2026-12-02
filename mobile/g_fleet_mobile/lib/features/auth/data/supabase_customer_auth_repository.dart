@@ -92,6 +92,14 @@ final class SupabaseCustomerAuthRepository implements CustomerAuthRepository {
   Future<void>? _initialization;
   bool _disposed = false;
 
+  /// Resolve lazily only after authentication initialized the shared SDK client.
+  SupabaseClient get customerProfileClient {
+    if (_disposed || _client == null) {
+      throw const CustomerAuthFailure(CustomerAuthStatus.error);
+    }
+    return _client!;
+  }
+
   @override
   Stream<CustomerIdentity?> get changes => _client!.auth.onAuthStateChange
       .where(

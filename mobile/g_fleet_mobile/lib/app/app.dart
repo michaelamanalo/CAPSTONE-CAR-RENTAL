@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../features/profile/customer_profile_controller.dart';
 import '../features/profile/customer_profile_repository.dart';
+import '../features/profile/supabase_customer_profile_repository.dart';
 
 import '../core/connectivity/connectivity_controller.dart';
 import '../core/connectivity/connectivity_indicator.dart';
@@ -54,8 +55,17 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
       widget.authRepository ??
           const SupabaseAuthConfiguration.environment().createRepository(),
     );
+    final authRepository = _auth.repository;
     _profile = CustomerProfileController(
-      widget.profileRepository ?? LocalCustomerProfileRepository(),
+      widget.profileRepository ??
+          RoutedCustomerProfileRepository(
+            local: LocalCustomerProfileRepository(),
+            backend: authRepository is SupabaseCustomerAuthRepository
+                ? SupabaseCustomerProfileRepository(
+                    client: () => authRepository.customerProfileClient,
+                  )
+                : null,
+          ),
     );
     _profile.addListener(_onProfileChanged);
     _auth.addListener(_onAuthChanged);

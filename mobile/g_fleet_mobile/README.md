@@ -168,8 +168,9 @@ app data removes local registration; visit-owned bookings/messages retain their
 existing cleanup behavior.
 
 Configured production authentication still uses the existing SDK/controller and
-recovery protections. Its profile path remains unavailable until an approved
-backend adapter exists; it never falls back to a local completed profile. No live
+recovery protections. Batch 06 prepares an SDK-backed profile adapter and proposed
+registration RPC; deployment and live authentication approval remain pending.
+The backend path never falls back to a local completed profile. No live
 signup, USERS insertion, SQL, RLS/configuration or staff-auth change was performed.
 See [registration design](docs/CUSTOMER_REGISTRATION_DESIGN.md) and
 [Task 022.3 report](TASK_022_3_REPORT.md) for exact behavior and verification.
@@ -597,3 +598,12 @@ Gradle workaround. Normal network-state access is the only new Android permissio
 no push/background-location/foreground-service permission was added. See
 BATCH_05_REPORT.md for the pending owner Android/GPS/accessibility checklist and
 docs/MOBILE_INTEGRATION_READINESS.md for the eleven-feature production prerequisites.
+
+## Batch06 verification/preparation
+See BATCH_06_REPORT.md and TASK_024_1_REPORT.md for final test/build results and
+unexecuted SQL review paths. Default approval=false keeps local profiles/demo
+working. Do not activate staging from config in this batch. No prototype contacts
+are uploaded automatically. Booking/pricing/messaging/notification/SOS/OSM behavior
+remains local as before; documented database booking rules are not wired into the
+mock booking engine. Future CAPTCHA setup/live integration requires separate024.2
+authorization, sanitized backend contract review and disposable security testing.

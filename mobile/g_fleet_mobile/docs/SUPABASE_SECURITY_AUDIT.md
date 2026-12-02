@@ -58,3 +58,165 @@ Avoid account enumeration, raw auth errors, token logs and uncontrolled retries.
 SDK-managed credential persistence still requires device security review.
 Production readiness cannot be claimed until the backend owner supplies the
 evidence and verifies customer A/B, staff, anonymous and unauthenticated access.
+
+## Task 023 staging audit — owner-supplied evidence, December 2, 2026
+This section supersedes earlier unknown-schema statements only where findings are
+explicitly supplied. Source: owner summary of 13 read-only SQL inspections and
+Dashboard review in docs/BATCH_06_REQUIREMENTS.md. Agent did not connect to either
+project or reproduce the queries. This is not penetration/integration testing.
+G-Fleet is production; gfleet-staging is the only future integration target.
+No credentials/configuration values were inspected or changed.
+### Database tables
+
+All 14 public application tables have RLS enabled:
+
+- USERS
+- VEHICLE
+- BOOKINGS
+- BOOKING_STATUS_HISTORY
+- MESSAGES
+- NOTIFICATIONS
+- EMERGENCY_ALERTS
+- TELEMETRY_LOGS
+- FLEET_ALERTS
+- GEOFENCE
+- GEOFENCE_EVENTS
+- GEOFENCE_VEHICLES
+- VEHICLE_ACTIVITY_LOGS
+- AUDIT_LOGS
+
+### Existing USERS schema
+
+The relevant columns are:
+
+- user_id: UUID primary key, automatically generated using gen_random_uuid().
+- auth_user_id: Nullable UUID referencing auth.users(id).
+- name: Required varchar.
+- email: Nullable varchar.
+- phone_number: Required varchar.
+- role: Required public.role enum.
+- created_at: Required timestamp without time zone.
+- updated_at: Timestamp with time zone, default now().
+- is_active: Boolean, default true.
+
+The role enum contains admin, staff and customer.
+
+The existing unique partial index users_auth_user_id_unique guarantees uniqueness for non-null auth_user_id values.
+
+Do not create another uniqueness index or another customer table.
+
+### Existing authorization
+
+The existing private.gfleet_core_role() function derives application roles from the authenticated identity and active USERS profile.
+
+Existing RLS policies:
+
+- Customers can read their own active USERS profile.
+- Customers can read their own bookings.
+- Staff and administrators can read bookings, vehicles, telemetry and emergency alerts.
+- Staff and administrator profile access is separately restricted.
+
+The anon database role has no direct table permissions on the inspected application tables.
+
+The authenticated database role has SELECT privileges on USERS, BOOKINGS, VEHICLE, TELEMETRY_LOGS and EMERGENCY_ALERTS, subject to RLS.
+
+Neither role has direct INSERT, UPDATE or DELETE privileges on the inspected application tables.
+
+Preserve these restrictions.
+
+### Existing booking engine
+
+The following public RPC functions already exist:
+
+- gfleet_booking_availability
+- gfleet_booking_create
+- gfleet_booking_cancel
+- gfleet_booking_approve
+- gfleet_booking_reject
+- gfleet_booking_pickup
+- gfleet_booking_return
+
+The booking engine is enabled in staging.
+
+Existing implementations include authenticated actor validation, customer ownership checks, staff authorization, server-side pricing, idempotency, vehicle locking, booking history and audit logging.
+
+Database constraints already prevent overlapping Approved and Active reservations for the same vehicle.
+
+Existing booking rules:
+
+- Minimum rental duration: 24 hours.
+- Daily pricing: Ceiling of elapsed rental days multiplied by daily rate.
+- Booking dates use Asia/Manila local timestamp semantics.
+- Initial status: Pending.
+- Customers may cancel only their own Pending bookings.
+- Staff may cancel Pending or Approved bookings.
+- Rejections are represented as Cancelled with rejection_reason.
+- Pickup transitions Approved to Active.
+- Return transitions Active to Completed.
+
+Booking status enum:
+Pending, Approved, Active, Completed, Cancelled.
+
+Vehicle status enum:
+Available, Rented, Maintainance.
+
+Vehicle category enum:
+Sedan, SUV, Van, Pickup, Truck, bus.
+
+Emergency type enum:
+Collision, Manual Distress, Geofence Breach.
+
+Emergency status enum:
+triggered, Under Review, Resolve.
+
+Preserve exact database values. UI labels may differ.
+
+Record the following unresolved booking concerns without modifying the booking engine:
+
+- Booking creation does not explicitly reject past pickup dates.
+- Booking creation permits potentially competing Pending requests.
+- Availability and approval functions check Approved and Active overlaps.
+- Confirm these business rules with the backend team before booking integration.
+
+### Realtime and Storage
+
+Existing Realtime publication includes:
+
+- BOOKINGS
+- EMERGENCY_ALERTS
+- TELEMETRY_LOGS
+- VEHICLE
+
+MESSAGES and NOTIFICATIONS are not currently included.
+
+No Storage buckets exist in staging.
+
+No custom Storage or Realtime policies were returned by the supplied inspection query.
+
+The existing VEHICLE table contains image_url.
+
+Do not create Storage buckets or modify Realtime publications in this batch.
+
+### Authentication settings
+
+- New user sign-ups: Enabled.
+- Anonymous sign-ins: Disabled.
+- Manual identity linking: Disabled.
+- Email confirmation: Enabled.
+- CAPTCHA protection: Disabled.
+- Anonymous sign-in rate limit: 30 requests per hour per IP.
+- Owner now has administrator dashboard access.
+
+CAPTCHA integration and live authentication authorization remain pending.
+
+
+
+## Evidence limits and registration proposal
+Exact varchar lengths, complete constraints/triggers, function ownership/effective
+privileges and full policy/function bodies were not supplied. These remain backend
+review blockers. The proposal reads actual varchar bounds and aborts if unknown;
+verify these definitions before considering deployment. No new uniqueness index,
+table, write grant, Storage bucket, Realtime publication or existing booking/geofence
+function change is proposed. Reviewed proposal is not installed or runtime-tested.
+See backend_proposals/024_1_customer_register.proposed.sql and its verification
+specification. Existing non-customer/inactive records must never be modified.
