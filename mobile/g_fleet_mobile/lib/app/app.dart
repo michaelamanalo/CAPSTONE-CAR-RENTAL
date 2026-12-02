@@ -35,7 +35,7 @@ class GFleetApp extends StatefulWidget {
 
 class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   final _bookings = BookingStore();
-  final _navigatorKey = GlobalKey<NavigatorState>();
+  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final CustomerAuthController _auth;
   late final CustomerProfileController _profile;
   late final ConnectivityController _connectivity;
@@ -58,7 +58,7 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
         widget.authRepository ??
         authConfiguration.createRepository(
           captchaTokenSupplier: TurnstileTokenSupplier(
-            navigatorKey: _navigatorKey,
+            navigatorState: () => _navigatorKey.currentState,
             siteKey: authConfiguration.turnstileSiteKey,
             baseUri:
                 Uri.tryParse(authConfiguration.url) ??
@@ -94,6 +94,7 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
         : null;
     if (_lastOwner != owner) {
       _lastOwner = owner;
+      _navigatorKey = GlobalKey<NavigatorState>();
       _bookings.endVisit(notify: false);
       _navigationEpoch++;
     }

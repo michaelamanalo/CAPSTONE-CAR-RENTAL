@@ -10,18 +10,18 @@ import '../customer_auth.dart';
 /// Opens a user-mediated Turnstile challenge and returns its one-time token.
 final class TurnstileTokenSupplier implements CaptchaTokenSupplier {
   const TurnstileTokenSupplier({
-    required this.navigatorKey,
+    required this.navigatorState,
     required this.siteKey,
     required this.baseUri,
   });
 
-  final GlobalKey<NavigatorState> navigatorKey;
+  final NavigatorState? Function() navigatorState;
   final String siteKey;
   final Uri baseUri;
 
   @override
   Future<String?> requestToken() async {
-    final navigator = navigatorKey.currentState;
+    final navigator = navigatorState();
     if (navigator == null ||
         siteKey.trim().isEmpty ||
         baseUri.scheme != 'https' ||
@@ -88,8 +88,9 @@ class _TurnstileChallengeScreenState extends State<TurnstileChallengeScreen> {
   void _startTimeout() {
     _timeout?.cancel();
     _timeout = Timer(_challengeTimeout, () {
-      if (mounted)
+      if (mounted) {
         setState(() => _message = 'Verification expired. Try again.');
+      }
     });
   }
 

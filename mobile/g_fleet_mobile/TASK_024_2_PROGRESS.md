@@ -1,8 +1,10 @@
 # Task 024.2 progress
 
-Date: December 2, 2026 (Asia/Manila). Branch: FLUTTER-FRESH-START.
-Scope: mobile/g_fleet_mobile/ only. Existing Task 024.1.1 uncommitted work is
-preserved.
+Status: Flutter implementation and local verification complete; Cloudflare site,
+Supabase CAPTCHA configuration and physical-device validation pending.
+
+Date: December 3, 2026 (Asia/Manila). Branch: FLUTTER-FRESH-START.
+Scope: mobile/g_fleet_mobile/ only. Existing repository changes were preserved.
 
 ## Verified starting point
 
@@ -18,27 +20,41 @@ preserved.
 - No Cloudflare or Supabase dashboard integration is available. No Turnstile
   site/keys have been created and no Supabase settings were accessed.
 
-## Work in progress
+## Implementation milestone
 
-Implement an injectable Turnstile token supplier and challenge view, fail closed
-when public configuration is absent, request a token only for a fresh anonymous
-signup, and retain the existing restore/refresh and ambiguous-attempt safeguards.
-The Turnstile secret remains a Supabase dashboard-only value and is never read by
-Flutter.
+Implemented an injectable Turnstile WebView token supplier, fail-closed public
+configuration, challenge cancellation/expiry/retry UI and token forwarding for
+fresh anonymous signup. Restore and refresh bypass the supplier. Cancellation is
+retry-safe and does not write the ambiguous-attempt marker; server-rejected tokens
+are fetched again on explicit retry. The Turnstile secret is never read by
+Flutter. Restored owner changes still reset pushed routes by rotating the
+Navigator key.
 
 ## Verification checkpoint
 
-- Baseline branch/status inspected; no files modified by this task yet.
-- Focused/full tests, analyzer, formatting, Android build and device challenge
-  checks have not yet been run for Task 024.2.
+- TDD focused auth/challenge/entry tests: 24 passed.
+- Owner-change navigation regressions: 32 passed after rotating Navigator key.
+- Final `flutter pub get`: passed; 17 constrained newer package versions were
+  reported, none upgraded.
+- `dart format lib test`: 131 files, final run 0 changed.
+- `flutter analyze`: no issues found.
+- `flutter test --reporter compact`: 385/385 passed after the owner-change fix.
+- First full-suite run: 375 passed, 5 route-reset tests failed after
+  the initial stable Navigator key retained pushed routes across owner changes.
+  Code was corrected by rotating the Navigator key; the focused 32-test
+  regression group and full suite now pass.
+- Android `assembleDebug` passed (1m23s) using process-only Android Studio JBR
+  and the documented non-incremental/in-process Kotlin workaround.
+- `git diff --check` passed; LF/CRLF conversion warnings only.
+- Final pub get, format, analyze and diff checks passed.
+- No Android device is connected; no provider challenge or live Auth request was
+  run. No provider/dashboard resources were accessed.
 
 ## External prerequisites / resume
 
-The account owner must create a Turnstile widget, configure the site key and
-allowed staging challenge hostname, and enter the secret only in the
-`gfleet-staging` Supabase Auth CAPTCHA settings. Provide the site key (public)
-and confirm the staging challenge hostname to enable a real challenge build.
-Never send the secret. To resume, continue the implementation, run the requested
-Flutter and Android checks, and report WebView/provider and live staging tests
-only when actually performed. Task 024.3 requires backend owner review/deploy and
-must not be claimed complete by this task.
+The account owner must create a Turnstile widget, configure the public site key
+and allowed staging challenge hostname, and enter the secret only in the
+`gfleet-staging` Supabase Auth CAPTCHA settings. Never send the secret. Then
+test the challenge on the connected Android phone with approved staging auth.
+Task024.3 remains pending backend owner review/deploy and the owner's real
+customer registration/database/admin-dashboard checks.
