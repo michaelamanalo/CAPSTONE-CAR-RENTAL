@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:g_fleet_mobile/features/auth/customer_auth.dart';
 import 'package:g_fleet_mobile/features/auth/data/supabase_customer_auth_repository.dart';
+import 'package:g_fleet_mobile/features/auth/data/customer_identity_history.dart';
 
 Map<String, Object?> response({bool anonymous = true}) => {
   'access_token': 'synthetic-test-access',
@@ -84,7 +85,11 @@ void main() {
       httpClient: transport,
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
-    final repo = SupabaseCustomerAuthRepository.withClient(client);
+    final supplier = _TestCaptchaSupplier('test-token');
+    final repo = SupabaseCustomerAuthRepository.withClient(
+      client,
+      captchaTokenSupplier: supplier,
+    );
     addTearDown(repo.dispose);
     await repo.initialize();
     expect(await repo.restore(), isNull);
@@ -95,7 +100,115 @@ void main() {
     expect((await repo.restore())!.userId, 'test-provider-id');
     expect(refreshes, 1);
     expect(signups, 1);
+    expect(supplier.calls, 1);
   });
+  test(
+    'SDK adapter forwards an ephemeral captcha token only to signup',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final bodies = <Map<String, dynamic>>[];
+      final client = SupabaseClient(
+        'https://unused.invalid',
+        'public-placeholder',
+        httpClient: MockClient((request) async {
+          if (request.url.path.endsWith('/signup')) {
+            bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+          }
+          return http.Response(
+            jsonEncode(response()),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final supplier = _TestCaptchaSupplier('one-time-test-token');
+      final repo = SupabaseCustomerAuthRepository.withClient(
+        client,
+        captchaTokenSupplier: supplier,
+      );
+      addTearDown(repo.dispose);
+      await repo.initialize();
+      expect(await repo.restore(), isNull);
+      await repo.establish();
+      expect(supplier.calls, 1);
+      expect(bodies.single['gotrue_meta_security'], {
+        'captcha_token': 'one-time-test-token',
+      });
+      expect((await repo.restore())!.isBackend, isTrue);
+      expect(supplier.calls, 1);
+      final preferences = await SharedPreferences.getInstance();
+      final stored = preferences.getKeys().map(preferences.get);
+      expect(stored, isNot(contains('one-time-test-token')));
+    },
+  );
+  test(
+    'a rejected or expired token is replaced on explicit signup retry',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      var signupCount = 0;
+      final tokens = _SequenceCaptchaSupplier(['expired-token', 'fresh-token']);
+      final bodies = <Map<String, dynamic>>[];
+      final client = SupabaseClient(
+        'https://unused.invalid',
+        'public-placeholder',
+        httpClient: MockClient((request) async {
+          if (request.url.path.endsWith('/signup')) {
+            signupCount++;
+            bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+            if (signupCount == 1) {
+              return http.Response(jsonEncode({'msg': 'captcha expired'}), 400);
+            }
+          }
+          return http.Response(
+            jsonEncode(response()),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final repo = SupabaseCustomerAuthRepository.withClient(
+        client,
+        captchaTokenSupplier: tokens,
+      );
+      addTearDown(repo.dispose);
+      await repo.initialize();
+      await expectLater(repo.establish(), throwsA(isA<CustomerAuthFailure>()));
+      await repo.establish();
+      expect(tokens.calls, 2);
+      expect(signupCount, 2);
+      expect(
+        bodies.map(
+          (body) => (body['gotrue_meta_security'] as Map)['captcha_token'],
+        ),
+        ['expired-token', 'fresh-token'],
+      );
+    },
+  );
+  test(
+    'cancelled challenge does not record an ambiguous signup attempt',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final client = SupabaseClient(
+        'https://unused.invalid',
+        'public-placeholder',
+        httpClient: MockClient((_) async {
+          fail('signup must not be sent when challenge is cancelled');
+        }),
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final repo = SupabaseCustomerAuthRepository.withClient(
+        client,
+        history: await CustomerIdentityHistory.load('cancel-test'),
+        captchaTokenSupplier: _TestCaptchaSupplier(null),
+      );
+      addTearDown(repo.dispose);
+      await repo.initialize();
+      await expectLater(repo.establish(), throwsA(isA<CustomerAuthFailure>()));
+      expect(repo.history!.mayExist, isFalse);
+    },
+  );
   test(
     'SDK adapter sanitizes disabled/rate-limited authentication errors',
     () async {
@@ -110,7 +223,10 @@ void main() {
         ),
         authOptions: const AuthClientOptions(autoRefreshToken: false),
       );
-      final repo = SupabaseCustomerAuthRepository.withClient(client);
+      final repo = SupabaseCustomerAuthRepository.withClient(
+        client,
+        captchaTokenSupplier: _TestCaptchaSupplier('test-token'),
+      );
       addTearDown(repo.dispose);
       await expectLater(
         repo.establish(),
@@ -133,7 +249,10 @@ void main() {
       ),
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
-    final repo = SupabaseCustomerAuthRepository.withClient(client);
+    final repo = SupabaseCustomerAuthRepository.withClient(
+      client,
+      captchaTokenSupplier: _TestCaptchaSupplier('test-token'),
+    );
     addTearDown(repo.dispose);
     await expectLater(repo.establish(), throwsA(isA<CustomerAuthFailure>()));
   });
@@ -148,7 +267,10 @@ void main() {
         ),
         authOptions: const AuthClientOptions(autoRefreshToken: false),
       );
-      final repo = SupabaseCustomerAuthRepository.withClient(client);
+      final repo = SupabaseCustomerAuthRepository.withClient(
+        client,
+        captchaTokenSupplier: _TestCaptchaSupplier('test-token'),
+      );
       addTearDown(repo.dispose);
       await expectLater(
         repo.establish(),
@@ -162,4 +284,25 @@ void main() {
       );
     },
   );
+}
+
+class _TestCaptchaSupplier implements CaptchaTokenSupplier {
+  _TestCaptchaSupplier(this.token);
+  final String? token;
+  int calls = 0;
+
+  @override
+  Future<String?> requestToken() async {
+    calls++;
+    return token;
+  }
+}
+
+class _SequenceCaptchaSupplier implements CaptchaTokenSupplier {
+  _SequenceCaptchaSupplier(this.tokens);
+  final List<String> tokens;
+  var calls = 0;
+
+  @override
+  Future<String?> requestToken() async => tokens[calls++];
 }

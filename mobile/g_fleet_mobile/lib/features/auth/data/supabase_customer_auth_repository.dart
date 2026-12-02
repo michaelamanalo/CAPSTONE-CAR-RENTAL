@@ -12,18 +12,22 @@ final class SupabaseAuthConfiguration {
     required this.url,
     required this.publicKey,
     required this.approved,
+    this.turnstileSiteKey = '',
   });
   const SupabaseAuthConfiguration.environment()
     : url = const String.fromEnvironment('SUPABASE_URL'),
       publicKey = const String.fromEnvironment('SUPABASE_PUBLIC_KEY'),
-      approved = const bool.fromEnvironment('SUPABASE_AUTH_APPROVED');
+      approved = const bool.fromEnvironment('SUPABASE_AUTH_APPROVED'),
+      turnstileSiteKey = const String.fromEnvironment('TURNSTILE_SITE_KEY');
   final String url;
   final String publicKey;
   final bool approved;
+  final String turnstileSiteKey;
 
   bool get usable {
     final uri = Uri.tryParse(url);
     if (!approved ||
+        turnstileSiteKey.trim().isEmpty ||
         uri == null ||
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
@@ -49,8 +53,13 @@ final class SupabaseAuthConfiguration {
     }
   }
 
-  CustomerAuthRepository createRepository() => usable
-      ? SupabaseCustomerAuthRepository(this)
+  CustomerAuthRepository createRepository({
+    CaptchaTokenSupplier? captchaTokenSupplier,
+  }) => usable && captchaTokenSupplier != null
+      ? SupabaseCustomerAuthRepository(
+          this,
+          captchaTokenSupplier: captchaTokenSupplier,
+        )
       : const UnconfiguredAuthRepository();
 }
 
@@ -72,12 +81,16 @@ final class _ObservedStorage extends SharedPreferencesLocalStorage {
 }
 
 final class SupabaseCustomerAuthRepository implements CustomerAuthRepository {
-  SupabaseCustomerAuthRepository(this.configuration);
+  SupabaseCustomerAuthRepository(
+    this.configuration, {
+    required this.captchaTokenSupplier,
+  });
 
   /// Test seam for an SDK client whose HTTP transport is entirely mocked.
   SupabaseCustomerAuthRepository.withClient(
     SupabaseClient client, {
     this.history,
+    this.captchaTokenSupplier,
   }) : configuration = const SupabaseAuthConfiguration(
          url: '',
          publicKey: '',
@@ -86,6 +99,7 @@ final class SupabaseCustomerAuthRepository implements CustomerAuthRepository {
        _client = client,
        _initialization = Future.value();
   final SupabaseAuthConfiguration configuration;
+  final CaptchaTokenSupplier? captchaTokenSupplier;
   SupabaseClient? _client;
   _ObservedStorage? _storage;
   CustomerIdentityHistory? history;
@@ -209,28 +223,63 @@ final class SupabaseCustomerAuthRepository implements CustomerAuthRepository {
   });
 
   @override
-  Future<CustomerIdentity> establish() => _guard(() async {
-    await history?.recordAttempt();
-    AuthResponse response;
+  Future<CustomerIdentity> establish() async {
+    // CAPTCHA is requested only after restore() found no restorable identity.
+    // The ephemeral value is kept in this stack frame and sent only in the SDK
+    // request body; it is never persisted or logged.
+    String? captchaToken;
     try {
-      response = await _client!.auth.signInAnonymously();
-    } on AuthException catch (error) {
-      if (error is! AuthRetryableFetchException &&
-          ['400', '401', '403', '422', '429'].contains(error.statusCode)) {
-        await history?.rejectAttempt();
-        throw const CustomerAuthFailure(
-          CustomerAuthStatus.error,
-          signupRejected: true,
-        );
-      }
+      captchaToken = await captchaTokenSupplier?.requestToken().timeout(
+        const Duration(minutes: 4, seconds: 30),
+      );
+    } on CustomerAuthFailure {
       rethrow;
+    } on TimeoutException {
+      throw const CustomerAuthFailure(
+        CustomerAuthStatus.verificationCancelled,
+        retrySafe: true,
+      );
+    } catch (_) {
+      throw const CustomerAuthFailure(
+        CustomerAuthStatus.verificationCancelled,
+        retrySafe: true,
+      );
     }
-    final identity = _identity(response.session);
-    if (identity == null) {
-      throw const CustomerAuthFailure(CustomerAuthStatus.error);
+    if (captchaToken == null ||
+        captchaToken.isEmpty ||
+        captchaToken.length > 2048) {
+      throw CustomerAuthFailure(
+        captchaTokenSupplier == null
+            ? CustomerAuthStatus.configurationUnavailable
+            : CustomerAuthStatus.verificationCancelled,
+        retrySafe: true,
+      );
     }
-    return identity;
-  });
+    return _guard(() async {
+      await history?.recordAttempt();
+      AuthResponse response;
+      try {
+        response = await _client!.auth.signInAnonymously(
+          captchaToken: captchaToken,
+        );
+      } on AuthException catch (error) {
+        if (error is! AuthRetryableFetchException &&
+            ['400', '401', '403', '422', '429'].contains(error.statusCode)) {
+          await history?.rejectAttempt();
+          throw const CustomerAuthFailure(
+            CustomerAuthStatus.error,
+            signupRejected: true,
+          );
+        }
+        rethrow;
+      }
+      final identity = _identity(response.session);
+      if (identity == null) {
+        throw const CustomerAuthFailure(CustomerAuthStatus.error);
+      }
+      return identity;
+    });
+  }
 
   @override
   Future<void> dispose() async {

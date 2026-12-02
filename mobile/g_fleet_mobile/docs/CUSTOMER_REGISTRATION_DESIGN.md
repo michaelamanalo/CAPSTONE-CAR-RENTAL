@@ -88,3 +88,10 @@ fall back to local profiles. SDK auth/history and twenty-second stale-owner guar
 remain. See SUPABASE_BACKEND_HANDOFF.md, CAPTCHA_PREPARATION.md and Batch06 reports
 for pending server approvals and actual mocked verification. created_at without
 zone is interpreted as proposed Manila wall-clock time; updated_at is an instant.
+
+## Task024.1.1 application validation
+Registration now applies explicit trimmed name1–150/emailmax254 Unicode codepoint
+limits (SQLchar_length / Dartrunes.length), basic email syntax and canonical PH
+mobileexact13. These apply with unrestricted varchar; future narrower database
+bounds additionally apply server-side. Fields remain unverified contacts, with no
+ownership/recovery claim. Existing Login validation remains unchanged.

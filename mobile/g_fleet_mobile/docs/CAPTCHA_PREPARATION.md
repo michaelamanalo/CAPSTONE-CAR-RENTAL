@@ -1,45 +1,72 @@
-﻿# CAPTCHA preparation — Batch06, not provider integration
-Date: December 2, 2026. No CAPTCHA configured and no tokens generated.
+# CAPTCHA and Turnstile integration — Task 024.2
 
-## Verified source and supported API
-Installed supabase_flutter2.18.3/gotrue2.27.3 exposes
-signInAnonymously({Map<String,dynamic>? data,String? captchaToken}). In the local
-SDK gotrue_client.dart lines240–251, captchaToken is sent as
-`gotrue_meta_security.captcha_token`. Current mobile establish() invokes anonymous
-sign-in without this argument. No auth/history behavior was changed for CAPTCHA.
-A future genuine short-lived provider token can be passed using that named
-parameter. Do not put role/identity proof in user metadata.
+Date: December 2, 2026 (Asia/Manila). Flutter integration is implemented;
+Cloudflare/Supabase dashboard setup and physical-device compatibility testing
+remain pending.
 
-Supabase documents hCaptcha and Cloudflare Turnstile support:
-[provider setup](https://supabase.com/docs/guides/auth/auth-captcha) and
-[Dart anonymous sign-in](https://supabase.com/docs/reference/dart/auth-signinanonymously).
-Those docs describe provider compatibility, not a tested Flutter mobile widget.
+## Provider and SDK support
 
-## Recommended Task024.2 investigation
-Prefer provider-compatible Turnstile with managed/adaptive challenge UI for low
-friction, evaluating hCaptcha as an alternative. Use an approved hosted HTTPS
-challenge with a carefully restricted in-app WebView if supported by the chosen
-provider's mobile guidance; verify domain/site-key configuration, accessibility,
-origin/nonce-bound message bridge, navigation allowlist and lifecycle before
-selecting a package. A provider secret belongs only in server/dashboard setup,
-never Flutter assets/config. No dependency, hosted page or Cloud configuration
-is introduced now. A visible challenge may still be required; do not promise
-invisible verification for all customers. Native device attestation alone does
-not substitute for a provider-compatible CAPTCHA token.
+The installed supabase_flutter 2.18.3 / gotrue 2.27.3 SDK accepts
+`captchaToken` on `signInAnonymously` and sends it as
+`gotrue_meta_security.captcha_token`. Supabase supports Cloudflare Turnstile
+([provider setup](https://supabase.com/docs/guides/auth/auth-captcha),
+[Dart sign-in](https://supabase.com/docs/reference/dart/auth-signinanonymously)).
 
-A future injectable token supplier should request a real challenge only before
-new anonymous signup. Restored sessions, SDK refresh and existing-profile lookup
-must not challenge users or issue a new identity. Keep one in-flight signup and
-all ambiguous-signup/history safeguards. Cancellation/offline/expired challenge
-must yield a recoverable honest UI without fake tokens or disabling server checks.
-After definite signup rejection a new token may be needed; ambiguous response
-must restore the possibly created identity instead of blindly signing up again.
-Do not persist/log tokens, expose them in URLs or treat CAPTCHA as official-app
-attestation, customer role authorization, contact verification or account recovery.
+Cloudflare documents native use through a WebView. Its mobile guidance requires
+JavaScript, DOM storage/cookies, access to `challenges.cloudflare.com`, and
+consistent browser characteristics. It cautions that in-app browsers may behave
+differently; see [Turnstile mobile implementation](https://developers.cloudflare.com/turnstile/get-started/mobile-implementation/)
+and [supported browsers](https://developers.cloudflare.com/cloudflare-challenges/reference/supported-browsers/).
+This provider guidance is not proof that G-FLEET works on the owner's device.
 
-## Untested prerequisites
-Owner reports CAPTCHA and anonymous sign-ins disabled. Keep approval=false.
-Task024.2 needs separate authorization for provider/site/domain setup, backend
-secrets, dashboard settings, disposable/staging abuse/expiry/retry/accessibility
-and real-device challenge tests. No provider/service or live auth verification was
-performed in Batch06. Existing local preview/demo stays available without CAPTCHA.
+## Flutter integration
+
+`webview_flutter` implements a short-lived, in-app challenge with JavaScript,
+Android DOM storage, third-party cookies, the platform's unchanged User-Agent,
+a two-minute attempt timer, four-minute total lifetime, cancellation, expiration,
+retry and sanitized error handling. The top-level page is constrained to the
+configured project origin; only the HTTPS Cloudflare challenge subframe is
+allowed cross-origin. No token is logged, placed in a URL, or saved to storage.
+The token is passed only into the SDK's new anonymous signup request.
+
+The app asks for a token only on a fresh `establish()` call after restore finds
+no identity. Restored sessions, token refresh, and existing-profile reads do not
+invoke the supplier. Cancellation/failure occurs before the nonsecret ambiguous
+signup marker is written; the customer can retry. A definite server rejection
+can be retried with a newly completed challenge. Ambiguous network failure keeps
+the existing no-duplicate-signup recovery safeguard.
+
+`TURNSTILE_SITE_KEY` is a public build-time Dart define. The challenge origin is
+derived from `SUPABASE_URL`; Cloudflare's widget must allow that exact staging
+hostname. Backend authentication remains fail-closed unless
+`SUPABASE_AUTH_APPROVED=true` and a nonempty site key are configured. The secret
+must be entered directly into Supabase Auth CAPTCHA settings and must never be
+passed to Flutter, checked into files, or sent in chat.
+
+Example for an owner-configured staging widget (no secret is used in this
+command):
+
+```powershell
+flutter run -d <android-device> `
+  --dart-define-from-file=config/staging.local.json `
+  --dart-define=TURNSTILE_SITE_KEY=<public-site-key>
+```
+
+The checked-in/default local build remains unconfigured; local preview and demo
+do not require or invoke CAPTCHA.
+
+## Owner setup still required
+
+No Cloudflare/Supabase dashboard connector was available. No widget/site, keys,
+or dashboard settings were created/read/changed. The account owner must create a
+Turnstile widget, allow the staging Supabase hostname, copy only its public site
+key into the local run environment, and enter the secret only in the
+`gfleet-staging` Supabase dashboard. The latest owner-reported Batch 06 snapshot
+had CAPTCHA and anonymous sign-ins disabled; current settings were not queried.
+
+Widget tests cover expiry, cancellation, retry, SDK token payload, no token on
+restore/refresh, and safe retry behavior. They use a simulated token supplier and
+mock HTTP transport, not Cloudflare verification or actual Supabase Auth. Android
+device execution remains untested because no Android device is connected to this
+environment. Enable staging auth only after the backend owner's separate review
+and deployment prerequisites are met.

@@ -94,14 +94,16 @@ final class CustomerAuthController extends ChangeNotifier {
       _identityMayExist = true;
       final establishRevision = _eventRevision;
       final created = await repository.establish().timeout(
-        const Duration(seconds: 20),
+        const Duration(minutes: 5),
       );
       if (establishRevision == _eventRevision) _accept(created);
     } on TimeoutException {
       _setStatus(CustomerAuthStatus.networkUnavailable);
     } on CustomerAuthFailure catch (failure) {
       if (failure.identityInvalidated) _accept(null);
-      if (failure.signupRejected) _identityMayExist = false;
+      if (failure.signupRejected || failure.retrySafe) {
+        _identityMayExist = false;
+      }
       _setStatus(failure.status);
     } catch (_) {
       _setStatus(CustomerAuthStatus.error);

@@ -605,5 +605,17 @@ unexecuted SQL review paths. Default approval=false keeps local profiles/demo
 working. Do not activate staging from config in this batch. No prototype contacts
 are uploaded automatically. Booking/pricing/messaging/notification/SOS/OSM behavior
 remains local as before; documented database booking rules are not wired into the
-mock booking engine. Future CAPTCHA setup/live integration requires separate024.2
-authorization, sanitized backend contract review and disposable security testing.
+mock booking engine. Task024.2 adds Turnstile challenge/token wiring for future
+approved anonymous sign-in. The challenge runs only for fresh signup; restored
+sessions and refreshes do not prompt. `TURNSTILE_SITE_KEY` is public build
+configuration; the secret belongs only in Supabase Auth settings. The site,
+staging settings and physical Android challenge have not been configured or
+verified. The default build remains local/approval=false. See
+`docs/CAPTCHA_PREPARATION.md` and `TASK_024_2_REPORT.md`. Task024.3 staging
+activation/registration remains pending backend owner review and setup.
+
+Task024.1.1 corrects the registration SQL for confirmed unrestricted varchar.
+Shared registration validation now uses trimmed name1–150/emailmax254 Unicode
+codepoints, basic email syntax and canonical PH mobileexact13. Future bounded
+columns additionally constrain server inputs. Contacts remain unverified. See
+TASK_024_1_1_REPORT.md for actual verification and pending SQL runtime checks.

@@ -16,6 +16,7 @@ import '../features/auth/customer_auth.dart';
 import '../features/auth/customer_auth_controller.dart';
 import '../features/auth/customer_auth_scope.dart';
 import '../features/auth/data/supabase_customer_auth_repository.dart';
+import '../features/auth/presentation/turnstile_challenge.dart';
 
 class GFleetApp extends StatefulWidget {
   const GFleetApp({
@@ -34,6 +35,7 @@ class GFleetApp extends StatefulWidget {
 
 class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   final _bookings = BookingStore();
+  final _navigatorKey = GlobalKey<NavigatorState>();
   late final CustomerAuthController _auth;
   late final CustomerProfileController _profile;
   late final ConnectivityController _connectivity;
@@ -51,11 +53,19 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
       WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
-    _auth = CustomerAuthController(
-      widget.authRepository ??
-          const SupabaseAuthConfiguration.environment().createRepository(),
-    );
-    final authRepository = _auth.repository;
+    final authConfiguration = const SupabaseAuthConfiguration.environment();
+    final authRepository =
+        widget.authRepository ??
+        authConfiguration.createRepository(
+          captchaTokenSupplier: TurnstileTokenSupplier(
+            navigatorKey: _navigatorKey,
+            siteKey: authConfiguration.turnstileSiteKey,
+            baseUri:
+                Uri.tryParse(authConfiguration.url) ??
+                Uri(scheme: 'https', host: 'invalid.invalid'),
+          ),
+        );
+    _auth = CustomerAuthController(authRepository);
     _profile = CustomerProfileController(
       widget.profileRepository ??
           RoutedCustomerProfileRepository(
@@ -116,6 +126,7 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
         child: BookingScope(
           store: _bookings,
           child: MaterialApp(
+            navigatorKey: _navigatorKey,
             key: ValueKey(_navigationEpoch),
             title: 'G-FLEET',
             debugShowCheckedModeBanner: false,

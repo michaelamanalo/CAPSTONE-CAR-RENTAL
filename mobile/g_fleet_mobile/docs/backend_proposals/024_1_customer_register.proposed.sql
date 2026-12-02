@@ -1,6 +1,6 @@
 ﻿-- PENDING BACKEND-TEAM REVIEW. DO NOT APPLY TO SHARED STAGING/PRODUCTION.
 -- No repository migration convention exists here; standalone transactional proposal.
--- Deployment prerequisites: sanitized full USERS DDL/triggers/grants, exact lengths,
+-- Deployment prerequisites: sanitized full USERS DDL/triggers/grants, confirmed unrestricted varchar types,
 -- trusted function owner with effective SELECT/INSERT, row-lock UPDATE privilege
 -- (or table ownership) and RLS-bypass appropriate
 -- to this narrowly guarded function; review private.gfleet_core_role compatibility.
@@ -15,8 +15,8 @@ BEGIN
   IF (SELECT count(*) FROM information_schema.columns
       WHERE table_schema='public' AND table_name='USERS'
       AND column_name IN ('name','email','phone_number')
-      AND data_type='character varying' AND character_maximum_length IS NOT NULL) <> 3 THEN
-    RAISE EXCEPTION 'GFLEET_COLUMN_LENGTH_REVIEW_REQUIRED';
+      AND data_type='character varying') <> 3 THEN
+    RAISE EXCEPTION 'GFLEET_COLUMN_TYPE_REVIEW_REQUIRED';
   END IF;
   IF (SELECT character_maximum_length FROM information_schema.columns
       WHERE table_schema='public' AND table_name='USERS' AND column_name='phone_number') < 13 THEN
@@ -54,7 +54,8 @@ BEGIN
   IF (auth.jwt()->'is_anonymous') IS DISTINCT FROM 'true'::jsonb THEN
     RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_ANONYMOUS_REQUIRED';
   END IF;
-  IF v_name IS NULL OR v_name !~ '[^[:space:]]' OR v_email IS NULL
+  IF v_name IS NULL OR v_name !~ '[^[:space:]]' OR pg_catalog.char_length(v_name) NOT BETWEEN 1 AND 150
+     OR v_email IS NULL OR pg_catalog.char_length(v_email)>254
      OR v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' THEN
     RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_INVALID_CONTACT';
   END IF;
@@ -63,18 +64,26 @@ BEGIN
   ELSIF v_phone IS NULL OR v_phone !~ '^\+639[0-9]{9}$' THEN
     RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_INVALID_CONTACT';
   END IF;
-  -- Read verified actual varchar bounds; never invent lengths from absent DDL.
+  IF pg_catalog.char_length(v_phone) <> 13 THEN
+    RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_INVALID_CONTACT';
+  END IF;
+  -- Unrestricted varchar is valid. Future bounded columns additionally constrain
+  -- input. Verify types separately so NULL bounds never hide a missing column.
+  IF (SELECT count(*) FROM information_schema.columns c
+      WHERE c.table_schema='public' AND c.table_name='USERS'
+      AND c.column_name IN ('name','email','phone_number')
+      AND c.data_type='character varying') <> 3 THEN
+    RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_SCHEMA_REVIEW_REQUIRED';
+  END IF;
   SELECT c.character_maximum_length INTO v_name_max FROM information_schema.columns c
     WHERE c.table_schema='public' AND c.table_name='USERS' AND c.column_name='name';
   SELECT c.character_maximum_length INTO v_email_max FROM information_schema.columns c
     WHERE c.table_schema='public' AND c.table_name='USERS' AND c.column_name='email';
   SELECT c.character_maximum_length INTO v_phone_max FROM information_schema.columns c
     WHERE c.table_schema='public' AND c.table_name='USERS' AND c.column_name='phone_number';
-  IF v_name_max IS NULL OR v_email_max IS NULL OR v_phone_max IS NULL THEN
-    RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_SCHEMA_REVIEW_REQUIRED';
-  END IF;
-  IF pg_catalog.char_length(v_name)>v_name_max OR pg_catalog.char_length(v_email)>v_email_max
-     OR pg_catalog.char_length(v_phone)>v_phone_max THEN
+  IF (v_name_max IS NOT NULL AND pg_catalog.char_length(v_name)>v_name_max)
+     OR (v_email_max IS NOT NULL AND pg_catalog.char_length(v_email)>v_email_max)
+     OR (v_phone_max IS NOT NULL AND pg_catalog.char_length(v_phone)>v_phone_max) THEN
     RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_INVALID_CONTACT';
   END IF;
   SELECT u.* INTO v_row FROM public."USERS" u WHERE u.auth_user_id=v_auth FOR SHARE;
@@ -101,8 +110,8 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_PROFILE_RESTRICTED';
   END IF;
   IF v_row.user_id IS NULL OR v_row.user_id=v_auth
-     OR v_row.name IS NULL OR v_row.name !~ '[^[:space:]]'
-     OR v_row.email IS NULL OR v_row.email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+     OR v_row.name IS NULL OR v_row.name !~ '[^[:space:]]' OR pg_catalog.char_length(v_row.name)>150
+     OR v_row.email IS NULL OR pg_catalog.char_length(v_row.email)>254 OR v_row.email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
      OR v_row.phone_number IS NULL OR v_row.phone_number !~ '^\+639[0-9]{9}$'
      OR v_row.created_at IS NULL OR v_row.updated_at IS NULL THEN
     RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='GFLEET_PROFILE_RESTRICTED';
@@ -129,4 +138,3 @@ REVOKE ALL ON FUNCTION public.gfleet_customer_register(text,text,text) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.gfleet_customer_register(text,text,text) TO authenticated;
 -- No table grants, indexes, policies, ownership changes or other functions altered.
 COMMIT;
-

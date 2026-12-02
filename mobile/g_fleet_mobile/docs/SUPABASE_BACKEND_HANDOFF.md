@@ -81,19 +81,24 @@ no automatic owner escalation or table grants are provided. Proposed creation
 created_at uses Manila wall-clock timestamp and updated_at an absolute instant;
 confirm this convention with existing profile triggers before deployment.
 
-Exact varchar bounds are deliberately not guessed. Preflight and runtime catalog
-checks require bounded varchar definitions and enforce actual char lengths. An
-unbounded/missing/different definition blocks this draft for explicit team review.
+Task024.1.1 accepts confirmed unrestricted varchar. Server application limits are
+trimmed name1–150/email254/phone13; future nonnull varchar bounds additionally
+constrain inputs. Missing or wrong types still block the proposal.
 A prior same-named function also aborts deployment instead of replacing it.
 No error includes submitted contacts. No automatic merging by email/phone.
 
 Next owner actions: supply sanitized missing definitions; approve function owner,
 input bounds/timestamp/trigger/idempotence and staff compatibility; authorize a
 disposable local security test environment; review/apply only through backend
-workflow after approval. Then separately authorize Task024.2 CAPTCHA provider
-setup/staging anonymous activation/config approval and live tests. This batch does
-none of those actions and makes no live-security claim. Preserve existing booking
-engine and confirm past-pickup/competing-Pending business rules before integration.
+workflow after approval. Task024.2 Flutter Turnstile wiring is implemented, but
+the backend owner must create the Turnstile widget, add the exact staging
+Supabase hostname, configure its secret directly in `gfleet-staging`, review
+the anonymous-registration SQL and explicitly approve the staging rollout before
+any enabled-auth device test. Do not give the app or agent the secret. Task024.3's
+first real customer registration requires that review/deployment and customer
+phone/USERS/admin-dashboard verification; none is claimed here. Preserve existing
+booking engine and confirm past-pickup/competing-Pending business rules before
+integration.
 
 Static-review correction: SELECT FOR SHARE requires effective row-lock UPDATE
 privilege (or table ownership) as well as SELECT/INSERT; team must inspect definer
@@ -103,3 +108,19 @@ allowlisting only fixed application messages. No SQL runtime validation occurred
 
 Phone column must support the13-character canonical +639xxxxxxxxx value. Proposed
 preflight rejects a shorter bound rather than altering USERS or guessing a fix.
+
+## Task024.1.1 compatibility correction — current contract
+Queries14–16 confirm unrestricted varchar (NULL bounds), postgres table owner and
+SQL Editor with BYPASSRLS but not superuser, enabled/notforced RLS, default UUID,
+existing FK/partial unique auth index. This supersedes the earlier bounded-only
+preflight requirement; absence of varchar bounds is no longer a deployment blocker.
+Server and Flutter now enforce trimmed name1–150/emailmax254 Unicode codepoints,
+basic email syntax and normalized PHphoneexact13. NULL varchar bounds accepted;
+future nonnull bounds further constrain input. No column/table/index/grant changes.
+Definer effective ownership/privileges/triggers and timestamp review remain needed;
+postgres nonsuperuser status is not itself a reason to reject this proposal.
+SQL files remain unexecuted and pending backend deployment approval. No psql/docker
+on PATH or authorized disposable DB identified; security/concurrency/rollback
+specifications were updated, not executed. Simulated claims cannot prove actual
+Supabase Auth. Signed claim, auth.uid(),role/defaultUUID, existing index/idempotence,
+restricted ACL/empty search_path and sanitizer protections remain unchanged.

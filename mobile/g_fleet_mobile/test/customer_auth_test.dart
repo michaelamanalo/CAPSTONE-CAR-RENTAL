@@ -43,6 +43,19 @@ void main() {
     expect(controller.verifiedUserId, 'recovered');
   });
   test(
+    'Cancelled verification permits another startup attempt safely',
+    () async {
+      final repo = CancelledVerification();
+      final controller = CustomerAuthController(repo);
+      addTearDown(controller.dispose);
+      await controller.start();
+      expect(controller.status, CustomerAuthStatus.verificationCancelled);
+      await controller.start();
+      expect(repo.establishCalls, 2);
+      expect(controller.verifiedUserId, 'after-retry');
+    },
+  );
+  test(
     'Initialization failure can retry without duplicate listeners',
     () async {
       final repo = FailedInitialization();
@@ -80,6 +93,7 @@ void main() {
         url: 'https://example.test',
         publicKey: 'sb_publishable_placeholder',
         approved: true,
+        turnstileSiteKey: 'public-site-key',
       ).usable,
       isTrue,
     );
@@ -88,6 +102,7 @@ void main() {
         url: 'http://example.test',
         publicKey: 'sb_publishable_placeholder',
         approved: true,
+        turnstileSiteKey: 'public-site-key',
       ).usable,
       isFalse,
     );
@@ -186,6 +201,20 @@ class AmbiguousSignup extends FakeBackend {
   Future<CustomerIdentity> establish() async {
     establishCalls++;
     throw const CustomerAuthFailure(CustomerAuthStatus.error);
+  }
+}
+
+class CancelledVerification extends FakeBackend {
+  @override
+  Future<CustomerIdentity> establish() async {
+    establishCalls++;
+    if (establishCalls == 1) {
+      throw const CustomerAuthFailure(
+        CustomerAuthStatus.verificationCancelled,
+        retrySafe: true,
+      );
+    }
+    return identity = const CustomerIdentity('after-retry', isBackend: true);
   }
 }
 

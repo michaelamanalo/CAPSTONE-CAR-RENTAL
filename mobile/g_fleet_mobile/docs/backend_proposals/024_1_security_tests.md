@@ -11,8 +11,8 @@ all policies/table grants and role memberships. Confirm server-created_at Manila
 local and updated_at instant convention with team. Inspect migration creator and
 effective definer privileges/RLS behavior; a caller must not own/replace function.
 Proposal intentionally refuses an existing same-named function (including overloads)
-and unknown/unbounded varchar limits rather than guessing. Agree handling of
-unbounded columns before revising proposal. Record PostgreSQL version/isolation.
+and missing/wrong varchar types. NULL bounds are valid unrestricted varchar. Verify
+any future bounded columns without altering them. Record PostgreSQL version/isolation.
 
 Before/after snapshots: table definitions, grants, policies, public function bodies,
 index definitions, existing staff/admin/customer rows, booking/geofence behavior,
@@ -35,8 +35,8 @@ Realtime membership and Storage. Only this new function/ACL may differ.
 | empty/null/whitespace contacts | sanitized validation error, no row |
 | malformed email/PH number | rejected; no contact ownership claim |
 | 09/+63 plus whitespace/hyphen | exact +639xxxxxxxxx; no other prefixes accepted |
-| exact/over varchar bounds | accepted at verified bound, rejected over bound using Unicode char_length; no raw value in app error |
-| wrong schema/unbounded varchar | schema-review failure, no partial deployment or insert |
+| application limits | trimmed name1/150 accepted,0/151 rejected; email254 accepted/255 rejected; count Unicode codepoints, not UTF16 units; canonical phone exactly13; no PII error detail |
+| unrestricted/future bounded varchar | NULL bounds accepted; future nonnull bounds additionally enforced; wrong/missing column types rejected; bounded phone<13 blocks preflight; no column alterations |
 | extra constraint/trigger failure | sanitized unavailable error, no PII detail, rollback statement |
 | existing invalid/incomplete customer | restricted, not silently overwritten or merged by email/phone |
 | SECURITY DEFINER hardening | proconfig search_path empty, known trusted owner, PUBLIC/anon no EXECUTE, authenticated only intended grant, no hostile-schema resolution |
@@ -49,3 +49,13 @@ Privileged local SET request.jwt.claims simulation can test branches, but does n
 prove JWT signature validation or represent app authorization. Test anon database
 role separately from a Supabase anonymous user (authenticated DB role).
 No live penetration/integration claim follows from static review or mock tests.
+
+## Task024.1.1 fixtures (not executed)
+Run all preceding auth/concurrency/rollback cases with the confirmed unrestricted
+varchar schema. Repeat with an independently authorized disposable fixture of
+future bounded varchar columns (never ALTER shared USERS): check application
+limit and smaller column limit both apply. At150name/254email boundaries include
+nonBMP Unicode and surrounding whitespace. Compare client normalization to SQL.
+Retain UUID-default/unique FK, staff/inactive, concurrent-idempotence and rollback
+assertions. Simulated request.jwt.claims tests do not validate actual Supabase
+JWT signatures, CAPTCHA or anonymous signup. No localDB/runtime available here.

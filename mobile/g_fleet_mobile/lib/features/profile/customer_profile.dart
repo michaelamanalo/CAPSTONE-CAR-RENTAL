@@ -10,6 +10,28 @@ final class CustomerRegistration {
   });
   final String name, email, phone;
 
+  /// Application limits use Unicode code points, matching SQL char_length.
+  static String? validateName(String? value) {
+    final required = AuthValidators.fullName(value);
+    if (required != null) return required;
+    return value!.trim().runes.length > 150
+        ? 'Use 150 characters or fewer.'
+        : null;
+  }
+
+  static String? validateEmail(String? value) {
+    final format = AuthValidators.email(value);
+    if (format != null) return format;
+    return value!.trim().runes.length > 254
+        ? 'Use 254 characters or fewer.'
+        : null;
+  }
+
+  static String? validatePhone(String? value) =>
+      normalizePhone(value ?? '') == null
+      ? 'Enter a valid Philippine mobile number.'
+      : null;
+
   static String? normalizePhone(String value) {
     final compact = value.trim().replaceAll(RegExp(r'[\s-]'), '');
     if (RegExp(r'^09\d{9}$').hasMatch(compact)) {
@@ -20,9 +42,9 @@ final class CustomerRegistration {
   }
 
   bool get valid =>
-      AuthValidators.fullName(name) == null &&
-      AuthValidators.email(email) == null &&
-      normalizePhone(phone) != null;
+      validateName(name) == null &&
+      validateEmail(email) == null &&
+      validatePhone(phone) == null;
   CustomerRegistration get normalized {
     if (!valid) throw const FormatException('Incomplete customer details');
     return CustomerRegistration(

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../customer_auth_scope.dart';
 import '../../profile/customer_profile.dart';
 import '../../profile/customer_profile_controller.dart';
-import 'auth_validators.dart';
 import 'widgets/auth_layout.dart';
 
 class RegistrationScreen extends StatefulWidget {
@@ -53,7 +52,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       children: [
         TextFormField(
           controller: _name,
-          validator: AuthValidators.fullName,
+          validator: CustomerRegistration.validateName,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(
@@ -63,7 +62,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         ),
         TextFormField(
           controller: _email,
-          validator: AuthValidators.email,
+          validator: CustomerRegistration.validateEmail,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           autocorrect: false,
@@ -74,10 +73,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         ),
         TextFormField(
           controller: _phone,
-          validator: (value) =>
-              CustomerRegistration.normalizePhone(value ?? '') == null
-              ? 'Enter a valid Philippine mobile number.'
-              : null,
+          validator: CustomerRegistration.validatePhone,
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.done,
           onFieldSubmitted: (_) => submit(),

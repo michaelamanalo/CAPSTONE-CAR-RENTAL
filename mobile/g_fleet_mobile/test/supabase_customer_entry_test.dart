@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
 import 'package:g_fleet_mobile/features/auth/data/supabase_customer_auth_repository.dart';
+import 'package:g_fleet_mobile/features/auth/customer_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'booking_form_test.dart' show tapVisible;
@@ -25,7 +26,10 @@ void main() {
       await pumpMapWidget(
         tester,
         GFleetApp(
-          authRepository: SupabaseCustomerAuthRepository.withClient(client),
+          authRepository: SupabaseCustomerAuthRepository.withClient(
+            client,
+            captchaTokenSupplier: _TestCaptchaSupplier(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -48,7 +52,10 @@ void main() {
       await pumpMapWidget(
         tester,
         GFleetApp(
-          authRepository: SupabaseCustomerAuthRepository.withClient(client),
+          authRepository: SupabaseCustomerAuthRepository.withClient(
+            client,
+            captchaTokenSupplier: _TestCaptchaSupplier(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -82,7 +89,10 @@ void main() {
       await pumpMapWidget(
         tester,
         GFleetApp(
-          authRepository: SupabaseCustomerAuthRepository.withClient(client),
+          authRepository: SupabaseCustomerAuthRepository.withClient(
+            client,
+            captchaTokenSupplier: _TestCaptchaSupplier(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -98,4 +108,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+}
+
+class _TestCaptchaSupplier implements CaptchaTokenSupplier {
+  @override
+  Future<String?> requestToken() async => 'local-test-token';
 }

@@ -207,7 +207,12 @@ Do not create Storage buckets or modify Realtime publications in this batch.
 - Anonymous sign-in rate limit: 30 requests per hour per IP.
 - Owner now has administrator dashboard access.
 
-CAPTCHA integration and live authentication authorization remain pending.
+These settings are the last owner-reported Batch 06 snapshot, not a current
+dashboard read. Task024.2 implements a fail-closed Flutter Turnstile WebView and
+short-lived token supplier; it did not create a Cloudflare widget or change
+Supabase settings. The owner must configure the site key/allowed hostname and
+keep the secret in Supabase. Anonymous auth and CAPTCHA activation, deployment,
+and live verification remain pending Task024.3/backend owner review.
 
 
 
@@ -220,3 +225,16 @@ table, write grant, Storage bucket, Realtime publication or existing booking/geo
 function change is proposed. Reviewed proposal is not installed or runtime-tested.
 See backend_proposals/024_1_customer_register.proposed.sql and its verification
 specification. Existing non-customer/inactive records must never be modified.
+
+## Task024.1.1 — Owner Queries14–16 (supersedes bounded-varchar blocker)
+Owner confirms USERS name/email/phone_number are unrestricted varchar with NULL
+character_maximum_length; user_id PK/default gen_random_uuid(), auth_user_id FK
+and unique partial index remain. Table owner/SQL Editor role postgres has BYPASSRLS
+but is NOT superuser; RLS enabled and FORCE RLS disabled. These are owner-supplied
+findings, not agent database access or runtime security verification.
+The proposal now accepts unrestricted varchar; explicit application limits are
+trimmed name1–150, emailmax254 plus basic syntax, normalized PHphone13. Future
+bounded columns impose additional limits; missing/wrong column types still fail.
+Previous exact-length/unbounded-schema blocker is resolved. Full trigger/function
+privilege compatibility, timestamp conventions and disposable security/concurrency/
+rollback validation still require backend review. No grants/policies were changed.
