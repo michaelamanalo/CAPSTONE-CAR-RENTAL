@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
 import 'package:g_fleet_mobile/features/home/presentation/home_screen.dart';
 
+import 'home_screen_test.dart' show chooseTab;
+
 Future<void> tapText(WidgetTester tester, String text) async {
   final target = find.text(text);
   await tester.ensureVisible(target);
@@ -36,7 +38,7 @@ void main() {
       expect(find.text('Alex Demo'), findsNothing);
       expect(find.text('customer@example.invalid'), findsNothing);
       expect(find.text('Exit Demo'), findsNothing);
-      await tapText(tester, 'Profile');
+      await chooseTab(tester, 'Profile');
       expect(find.text('Alex Demo'), findsOneWidget);
       expect(find.text('customer@example.invalid'), findsOneWidget);
       expect(find.text('Enter your email address.'), findsNothing);
@@ -52,7 +54,7 @@ void main() {
         .widget<HomeScreen>(find.byType(HomeScreen))
         .demoSession!;
     expect(session.customer, isNotNull);
-    await tapText(tester, 'Profile');
+    await chooseTab(tester, 'Profile');
     await tapText(tester, 'Exit Demo');
     expect(session.customer, isNull);
     expect(find.text('DEMO'), findsNothing);
@@ -76,7 +78,7 @@ void main() {
     final first = tester
         .widget<HomeScreen>(find.byType(HomeScreen))
         .demoSession!;
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(first.customer, isNull);
     expect(find.text('Welcome back'), findsOneWidget);
@@ -108,7 +110,7 @@ void main() {
     expect(find.text('Find your next ride'), findsOneWidget);
     expect(find.text('DEMO'), findsNothing);
     expect(find.text('Exit Demo'), findsNothing);
-    await tapText(tester, 'Profile');
+    await chooseTab(tester, 'Profile');
     expect(find.text('Alex Demo'), findsNothing);
     expect(find.text('customer@example.invalid'), findsNothing);
     expect(find.text('Exit Demo'), findsNothing);
@@ -127,7 +129,7 @@ void main() {
       expect(find.text('Toyota Vios'), findsOneWidget);
       expect(find.text('Honda City'), findsNothing);
       for (final tab in ['Bookings', 'Messages', 'Profile', 'Home']) {
-        await tapText(tester, tab);
+        await chooseTab(tester, tab);
         expect(find.text('DEMO').hitTestable(), findsOneWidget);
         expect(
           find.text('Alex Demo'),
@@ -150,7 +152,7 @@ void main() {
       final session = tester
           .widget<HomeScreen>(find.byType(HomeScreen))
           .demoSession!;
-      await tapText(tester, 'Profile');
+      await chooseTab(tester, 'Profile');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(session.customer, isNull);

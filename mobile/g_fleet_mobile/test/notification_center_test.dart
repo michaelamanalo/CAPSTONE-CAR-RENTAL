@@ -10,7 +10,7 @@ import 'home_screen_test.dart' show openHome;
 
 void main() {
   testWidgets(
-    'Home bell opens a single center and Android Back preserves four tabs',
+    'Home bell opens a single center and Android Back preserves five destinations',
     (tester) async {
       await openHome(tester);
       final bell = find.byTooltip('Notifications');
@@ -29,7 +29,7 @@ void main() {
       expect(find.text('No notifications yet'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
+      expect(find.byType(NavigationDestination), findsNWidgets(5));
       expect(bell, findsOneWidget);
     },
   );

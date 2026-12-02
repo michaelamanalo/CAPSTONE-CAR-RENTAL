@@ -104,7 +104,7 @@ void main() {
       1,
     );
     expect(store.bookings.length, 1);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Welcome to G-FLEET'), findsOneWidget);
     expect(store.bookings, isEmpty);

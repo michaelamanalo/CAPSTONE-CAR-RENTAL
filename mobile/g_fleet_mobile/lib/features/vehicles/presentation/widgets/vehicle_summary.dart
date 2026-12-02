@@ -22,16 +22,17 @@ class VehicleSummary extends StatelessWidget {
       spacing: AppTheme.smallSpacing,
       children: [
         Container(
-          height: 104,
+          height: 136,
           width: double.infinity,
           decoration: BoxDecoration(
             color: theme.colorScheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
           ),
           child: Icon(
             Icons.directions_car_outlined,
-            size: 64,
-            color: theme.colorScheme.onSecondaryContainer,
+            size: 80,
+            color: theme.colorScheme.onSurfaceVariant,
             semanticLabel: 'Vehicle image placeholder',
           ),
         ),

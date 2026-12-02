@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../app/theme/app_theme.dart';
+
 import '../../../core/widgets/service_availability_notice.dart';
 
 import '../domain/local_message.dart';
@@ -175,7 +177,6 @@ class _ChatScreenState extends State<ChatScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Message',
                                 hintText: 'Write a local message',
-                                border: OutlineInputBorder(),
                               ),
                             ),
                           ),
@@ -234,7 +235,8 @@ class _MessageBubble extends StatelessWidget {
           color: customer
               ? colors.primaryContainer
               : colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          border: Border.all(color: colors.outlineVariant),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

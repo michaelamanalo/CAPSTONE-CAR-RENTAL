@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_theme.dart';
+
 /// Replace this widget with a configured provider; geometry has no geographic meaning.
 class IllustrativeMap extends StatelessWidget {
   const IllustrativeMap({
@@ -16,7 +18,8 @@ class IllustrativeMap extends StatelessWidget {
       height: 200,
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Stack(
         children: [

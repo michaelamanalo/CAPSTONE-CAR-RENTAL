@@ -14,7 +14,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Find your next ride'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Welcome to G-FLEET'), findsOneWidget);
       expect(find.text('Find your next ride'), findsNothing);

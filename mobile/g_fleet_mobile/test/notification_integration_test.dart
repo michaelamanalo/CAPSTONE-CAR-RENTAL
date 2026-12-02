@@ -89,7 +89,7 @@ void main() {
       expect(find.byType(NotificationCenterScreen), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
+      expect(find.byType(NavigationDestination), findsNWidgets(5));
     },
   );
   testWidgets(

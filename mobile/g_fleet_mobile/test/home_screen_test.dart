@@ -18,7 +18,12 @@ Future<void> chooseCategory(WidgetTester tester, String name) async {
 
 Future<void> chooseTab(WidgetTester tester, String name) async {
   await tester.tap(
-    find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
+    name == 'Profile'
+        ? find.byTooltip('Profile')
+        : find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(name),
+          ),
   );
   await tester.pumpAndSettle();
 }

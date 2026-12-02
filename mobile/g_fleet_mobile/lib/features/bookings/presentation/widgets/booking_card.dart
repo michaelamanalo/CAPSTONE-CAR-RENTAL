@@ -70,7 +70,11 @@ class BookingCard extends StatelessWidget {
               const Text('Not a real reservation.'),
               Text(
                 'View booking details',
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+                style: TextStyle(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? AppTheme.redOnDark
+                      : AppTheme.racingRed,
+                ),
               ),
             ],
           ),

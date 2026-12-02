@@ -47,6 +47,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedTab = 0;
+  int _previousMainTab = 0;
   BookingStore? _bookings;
   int? _bookingVisitId;
   bool _leavingHome = false;
@@ -263,8 +264,39 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  bool get _canOpenSecondary =>
+      mounted && !_leavingHome && ModalRoute.of(context)?.isCurrent == true;
+
+  void _selectMainTab(int index) {
+    if (!_canOpenSecondary) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (index == 3) {
+      _openNavigation();
+    } else if (index == 4) {
+      _openEmergency();
+    } else {
+      setState(() {
+        _selectedTab = index;
+        _previousMainTab = index;
+      });
+    }
+  }
+
+  void _toggleProfile() {
+    if (!_canOpenSecondary) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      if (_selectedTab == 3) {
+        _selectedTab = _previousMainTab;
+      } else {
+        _previousMainTab = _selectedTab;
+        _selectedTab = 3;
+      }
+    });
+  }
+
   Future<void> _openNotifications() async {
-    if (_openingNotifications || _leavingHome) return;
+    if (_openingNotifications || !_canOpenSecondary) return;
     _openingNotifications = true;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
@@ -284,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openNavigation() async {
-    if (_openingNavigation || _leavingHome) return;
+    if (_openingNavigation || !_canOpenSecondary) return;
     _openingNavigation = true;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
@@ -302,7 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openEmergency() async {
-    if (_openingEmergency || _leavingHome) return;
+    if (_openingEmergency || !_canOpenSecondary) return;
     _openingEmergency = true;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
@@ -345,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
         isDemo: kDebugMode && widget.demoSession?.customer != null,
       ),
     );
-    if (mounted && confirmed == true) setState(() => _selectedTab = 1);
+    if (mounted && confirmed == true) _selectMainTab(1);
   }
 
   @override
@@ -377,54 +409,101 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final customer = kDebugMode ? widget.demoSession?.customer : null;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final labelScale = textScaler.scale(12) / 12;
+    final navTheme = Theme.of(context).navigationBarTheme;
+    final labelTextStyle =
+        navTheme.labelTextStyle ??
+        AppTheme.light.navigationBarTheme.labelTextStyle!;
+    // Material caps labels at1.3x; preserve the requested scale instead.
+    final scaledLabelStyle = WidgetStateProperty.resolveWith<TextStyle?>(
+      (states) => labelTextStyle
+          .resolve(states)!
+          .copyWith(
+            fontSize: labelScale == 0
+                ? 12
+                : 12 * labelScale / labelScale.clamp(0, 1.3),
+          ),
+    );
+    var maxLabelHeight = 0.0;
+    final labelHeights = <String, double>{};
+    for (final label in ['Home', 'Bookings', 'Messages', 'Map', 'SOS']) {
+      final painter =
+          TextPainter(
+            text: TextSpan(
+              text: label,
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .merge(labelTextStyle.resolve({WidgetState.selected})),
+            ),
+            textScaler: textScaler,
+            textDirection: Directionality.of(context),
+          )..layout(
+            maxWidth:
+                (MediaQuery.sizeOf(context).width -
+                        MediaQuery.paddingOf(context).horizontal) /
+                    5 -
+                (label == 'Bookings' || label == 'Messages' ? 4 : 0),
+          );
+      // Icon/indicator32 + label padding4 + vertical breathing room16.
+      labelHeights[label] = painter.height;
+      maxLabelHeight = painter.height.clamp(maxLabelHeight, double.infinity);
+      painter.dispose();
+    }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('G-FLEET'),
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Profile',
+          onPressed: _toggleProfile,
+          icon: Icon(_selectedTab == 3 ? Icons.person : Icons.person_outline),
+        ),
+        centerTitle: true,
+        toolbarHeight: customer == null
+            ? (MediaQuery.textScalerOf(context).scale(24) + 16).clamp(
+                56,
+                double.infinity,
+              )
+            : (MediaQuery.textScalerOf(context).scale(36) + 20).clamp(
+                64,
+                double.infinity,
+              ),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('G-FLEET', textScaler: textScaler),
+            if (customer != null)
+              Text(
+                'DEMO',
+                textScaler: textScaler,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Navigation',
-            onPressed: _openNavigation,
-            icon: const Icon(Icons.map_outlined),
-          ),
-          IconButton(
-            tooltip: 'Emergency assistance',
-            onPressed: _openEmergency,
-            icon: const Icon(Icons.sos),
-          ),
-          if (customer != null)
-            const Padding(
-              padding: EdgeInsets.only(right: AppTheme.fieldSpacing),
-              child: Chip(
-                label: Text('DEMO'),
-                visualDensity: VisualDensity.compact,
+          ListenableBuilder(
+            listenable: _notifications!,
+            builder: (context, _) => IconButton(
+              tooltip: 'Notifications',
+              onPressed: _openNotifications,
+              icon: Badge(
+                isLabelVisible: _notifications!.unreadCount > 0,
+                label: Text('${_notifications!.unreadCount}'),
+                child: const Icon(Icons.notifications_outlined),
               ),
             ),
+          ),
         ],
       ),
       body: SafeArea(
         child: IndexedStack(
           index: _selectedTab,
           children: [
-            VehicleDashboard(
-              onVehicleSelected: _openVehicle,
-              headerAction: ListenableBuilder(
-                listenable: _notifications!,
-                builder: (context, _) => IconButton(
-                  tooltip: 'Notifications',
-                  onPressed: _openNotifications,
-                  icon: Badge(
-                    isLabelVisible: _notifications!.unreadCount > 0,
-                    label: Text('${_notifications!.unreadCount}'),
-                    child: const Icon(Icons.notifications_outlined),
-                  ),
-                ),
-              ),
-            ),
+            VehicleDashboard(onVehicleSelected: _openVehicle),
             MyBookingsScreen(
               navigation: _navigation,
               emergency: _emergency,
               isDemo: customer != null,
-              onBrowseVehicles: () => setState(() => _selectedTab = 0),
+              onBrowseVehicles: () => _selectMainTab(0),
             ),
             MessagesScreen(controller: _messaging!, onOpenChat: _openChat),
             CustomerProfileScreen(
@@ -434,38 +513,70 @@ class _HomeScreenState extends State<HomeScreen> {
               messaging: _messaging,
               emergency: _emergency,
               onViewBookings: () {
-                if (mounted && !_leavingHome) setState(() => _selectedTab = 1);
+                _selectMainTab(1);
               },
               onExitDemo: _exitDemo,
             ),
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedTab,
-        onDestinationSelected: (index) {
-          FocusScope.of(context).unfocus();
-          setState(() => _selectedTab = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_today_outlined),
-            label: 'Bookings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            label: 'Messages',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
+      bottomNavigationBar: NavigationBarTheme(
+        data: navTheme.copyWith(
+          labelTextStyle: scaledLabelStyle,
+          labelPadding: const EdgeInsets.only(top: 4),
+        ),
+        child: NavigationBar(
+          height: (maxLabelHeight + 52).clamp(80, double.infinity),
+          selectedIndex: _selectedTab == 3 ? _previousMainTab : _selectedTab,
+          onDestinationSelected: _selectMainTab,
+          destinations: [
+            for (final destination in const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.calendar_today_outlined),
+                label: 'Bookings',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.chat_bubble_outline),
+                label: 'Messages',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                tooltip: 'Navigation',
+                label: 'Map',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.sos),
+                tooltip: 'Emergency assistance',
+                label: 'SOS',
+              ),
+            ])
+              NavigationBarTheme(
+                data: navTheme.copyWith(
+                  labelPadding: EdgeInsets.only(
+                    left:
+                        destination.label == 'Bookings' ||
+                            destination.label == 'Messages'
+                        ? 2
+                        : 0,
+                    right:
+                        destination.label == 'Bookings' ||
+                            destination.label == 'Messages'
+                        ? 2
+                        : 0,
+                    top: 4,
+                    bottom: maxLabelHeight - labelHeights[destination.label]!,
+                  ),
+                  labelTextStyle: scaledLabelStyle,
+                ),
+                child: destination,
+              ),
+          ],
+        ),
       ),
     );
   }

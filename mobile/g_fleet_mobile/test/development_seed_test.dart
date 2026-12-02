@@ -185,7 +185,7 @@ void main() {
     expect(store.bookings, isEmpty);
     await chooseTab(tester, 'Home');
     expect(find.byType(DevelopmentTools), findsNothing);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(store.bookings, isEmpty);
   });

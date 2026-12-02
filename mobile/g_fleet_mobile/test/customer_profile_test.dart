@@ -172,7 +172,7 @@ void main() {
             .selected,
         isTrue,
       );
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Welcome to G-FLEET'), findsOneWidget);
     },
@@ -228,7 +228,7 @@ void main() {
             tester.platformDispatcher.clearPlatformBrightnessTestValue,
           );
           await tester.pumpAndSettle();
-          await tester.pageBack();
+          await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
           Navigator.of(
             tester.element(find.byType(Scaffold)),

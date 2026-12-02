@@ -63,9 +63,10 @@ class VehicleDetailsScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(AppTheme.fieldSpacing),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(
-                        AppTheme.controlRadius,
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant,
                       ),
+                      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
                     ),
                     child: Text(
                       'Sample data only. Vehicle information and prices are illustrative. '

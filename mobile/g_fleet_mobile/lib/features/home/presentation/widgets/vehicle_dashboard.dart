@@ -5,14 +5,9 @@ import '../../data/sample_vehicles.dart';
 import 'vehicle_card.dart';
 
 class VehicleDashboard extends StatefulWidget {
-  const VehicleDashboard({
-    super.key,
-    required this.onVehicleSelected,
-    this.headerAction,
-  });
+  const VehicleDashboard({super.key, required this.onVehicleSelected});
 
   final ValueChanged<SampleVehicle> onVehicleSelected;
-  final Widget? headerAction;
 
   @override
   State<VehicleDashboard> createState() => _VehicleDashboardState();
@@ -60,7 +55,6 @@ class _VehicleDashboardState extends State<VehicleDashboard> {
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
-                  ?widget.headerAction,
                 ],
               ),
               Text(
@@ -75,7 +69,8 @@ class _VehicleDashboardState extends State<VehicleDashboard> {
                 padding: const EdgeInsets.all(AppTheme.fieldSpacing),
                 decoration: BoxDecoration(
                   color: theme.colorScheme.tertiaryContainer,
-                  borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(AppTheme.cardRadius),
                 ),
                 child: Text(
                   'Sample vehicles and prices only. No real availability or booking.',
