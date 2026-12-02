@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:g_fleet_mobile/features/profile/customer_profile_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
@@ -14,7 +16,9 @@ Future<void> tapText(WidgetTester tester, String text) async {
 }
 
 Future<void> openLogin(WidgetTester tester) async {
-  await tester.pumpWidget(const GFleetApp());
+  await tester.pumpWidget(
+    GFleetApp(profileRepository: LocalCustomerProfileRepository()),
+  );
   Navigator.of(tester.element(find.byType(Scaffold)))
       .push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
   await tester.pumpAndSettle();
@@ -22,22 +26,12 @@ Future<void> openLogin(WidgetTester tester) async {
 
 Future<void> openForm(WidgetTester tester, String screen) async {
   await openLogin(tester);
-  if (screen == 'registration') await tapText(tester, 'Create an account');
+
   if (screen == 'recovery') await tapText(tester, 'Forgot password?');
 }
 
-Future<void> fillRegistration(
-  WidgetTester tester, {
-  String password = 'pass1234',
-  String confirmation = 'pass1234',
-}) async {
-  await tester.enterText(field('Full name'), 'Test Customer');
-  await tester.enterText(field('Email address'), 'customer@example.com');
-  await tester.enterText(field('Password'), password);
-  await tester.enterText(field('Confirm password'), confirmation);
-}
-
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('Login renders branding and customer form', (tester) async {
     await openLogin(tester);
     expect(find.text('G-FLEET'), findsOneWidget);
@@ -91,78 +85,6 @@ void main() {
     expect(password().obscureText, isTrue);
   });
 
-  testWidgets('Registration renders the four temporary fields', (tester) async {
-    await openForm(tester, 'registration');
-    expect(find.text('Create your account'), findsOneWidget);
-    for (final label in [
-      'Full name',
-      'Email address',
-      'Password',
-      'Confirm password',
-    ]) {
-      expect(field(label), findsOneWidget);
-    }
-  });
-
-  testWidgets('Registration rejects empty fields', (tester) async {
-    await openForm(tester, 'registration');
-    await tapText(tester, 'Create Account');
-    for (final error in [
-      'Enter your full name.',
-      'Enter your email address.',
-      'Enter your password.',
-      'Confirm your password.',
-    ]) {
-      expect(find.text(error), findsOneWidget);
-    }
-    expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('Registration rejects malformed email', (tester) async {
-    await openForm(tester, 'registration');
-    await fillRegistration(tester);
-    await tester.enterText(field('Email address'), 'customer@');
-    await tapText(tester, 'Create Account');
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('Registration rejects mismatched passwords', (tester) async {
-    await openForm(tester, 'registration');
-    await fillRegistration(tester, confirmation: 'different-password');
-    await tapText(tester, 'Create Account');
-    expect(find.text('Passwords do not match.'), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('Registration applies temporary eight character minimum', (
-    tester,
-  ) async {
-    await openForm(tester, 'registration');
-    await fillRegistration(tester, password: 'short', confirmation: 'short');
-    await tapText(tester, 'Create Account');
-    expect(find.text('Use at least 8 characters.'), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('Registration password toggles are independent', (tester) async {
-    await openForm(tester, 'registration');
-    await tester.ensureVisible(find.byTooltip('Show password'));
-    await tester.tap(find.byTooltip('Show password'));
-    await tester.pump();
-    bool hidden(String label) => tester
-        .widget<TextField>(
-          find.descendant(of: field(label), matching: find.byType(TextField)),
-        )
-        .obscureText;
-    expect(hidden('Password'), isFalse);
-    expect(hidden('Confirm password'), isTrue);
-    await tester.ensureVisible(find.byTooltip('Show confirm password'));
-    await tester.tap(find.byTooltip('Show confirm password'));
-    await tester.pump();
-    expect(hidden('Confirm password'), isFalse);
-  });
-
   testWidgets('Recovery rejects empty and malformed email', (tester) async {
     await openForm(tester, 'recovery');
     await tapText(tester, 'Reset Password');
@@ -179,7 +101,8 @@ void main() {
     await openLogin(tester);
     await tester.enterText(field('Email address'), 'customer@example.com');
     await tapText(tester, 'Create an account');
-    await tapText(tester, 'Back to Login');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('customer@example.com'), findsOneWidget);
     await tapText(tester, 'Forgot password?');
@@ -198,22 +121,14 @@ void main() {
     expect(find.text('Welcome to G-FLEET'), findsOneWidget);
   });
 
-  for (final screen in ['login', 'registration', 'recovery']) {
+  for (final screen in ['login', 'recovery']) {
     testWidgets('Valid $screen submission shows honest backend notice', (
       tester,
     ) async {
       await openForm(tester, screen);
-      if (screen == 'registration') {
-        await fillRegistration(tester);
-      } else {
-        await tester.enterText(
-          field('Email address'),
-          ' customer@example.com ',
-        );
-        if (screen == 'login') await tester.enterText(field('Password'), 'x');
-      }
+      await tester.enterText(field('Email address'), ' customer@example.com ');
+      if (screen == 'login') await tester.enterText(field('Password'), 'x');
       await tapText(tester, switch (screen) {
-        'registration' => 'Create Account',
         'recovery' => 'Reset Password',
         _ => 'Login',
       });

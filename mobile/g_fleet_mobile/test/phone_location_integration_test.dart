@@ -1,3 +1,7 @@
+import 'emergency_test.dart' show beginSos;
+import 'customer_profile_test_support.dart';
+import 'map_test_support.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -44,14 +48,18 @@ class LocationFake implements PhoneLocationService {
 Future<void> mountHome(WidgetTester tester, LocationFake service) async {
   final store = BookingStore();
   addTearDown(store.dispose);
-  await tester.pumpWidget(
-    BookingScope(
-      store: store,
-      child: MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        routes: {...AppRouter.routes}..remove('/'),
-        home: HomeScreen(locationService: service),
+  await pumpMapWidget(
+    tester,
+    await withCompletedCustomerProfile(
+      tester,
+      BookingScope(
+        store: store,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          routes: {...AppRouter.routes}..remove('/'),
+          home: HomeScreen(locationService: service),
+        ),
       ),
     ),
   );
@@ -69,13 +77,18 @@ Future<void> tapNavigationFinder(WidgetTester tester, Finder target) async {
         matching: find.byType(Scrollable),
       )
       .first;
-  // Start at the top to find lazy children from any previous scroll position.
-  await tester.drag(scroll, const Offset(0, 4000));
+  final position = tester.state<ScrollableState>(scroll).position;
+  position.jumpTo(0);
   await tester.pumpAndSettle();
-  for (var i = 0; i < 30 && target.hitTestable().evaluate().isEmpty; i++) {
+  for (var i = 0; i < 60 && target.hitTestable().evaluate().isEmpty; i++) {
     final above =
         target.evaluate().isNotEmpty && tester.getCenter(target).dy < 100;
-    await tester.drag(scroll, Offset(0, above ? 220 : -220));
+    position.jumpTo(
+      (position.pixels + (above ? -180 : 180)).clamp(
+        0,
+        position.maxScrollExtent,
+      ),
+    );
     await tester.pumpAndSettle();
   }
   expect(target.hitTestable(), findsOneWidget);
@@ -99,7 +112,8 @@ void main() {
     await mountHome(tester, service);
     await tester.tap(find.byTooltip('Emergency assistance'));
     await tester.pumpAndSettle();
-    await tapVisible(tester, find.text('Review local assistance request'));
+    await beginSos(tester);
+    await tapVisible(tester, find.text('Review request'));
     final dialog = find.byType(AlertDialog);
     expect(
       find.descendant(
@@ -122,7 +136,7 @@ void main() {
         .controller;
     expect(c.requests.single.location, same(fix));
     expect(service.calls, 1);
-    await tester.pumpWidget(const SizedBox());
+    await pumpMapWidget(tester, const SizedBox());
     expect(c.requests, isEmpty);
   });
 
@@ -143,7 +157,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(service.cancels, 1);
-      service.pending!.complete(
+      service.pending?.complete(
         PhoneLocationResult(
           PhoneLocationStatus.available,
           fix: PhoneLocationFix(
@@ -156,8 +170,9 @@ void main() {
       );
       expect(await request, isFalse);
       expect(c.location.fix, isNull);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
       expect(c.isDisposed, isTrue);
+      service.pending = Completer<PhoneLocationResult>();
       await mountHome(tester, service);
       await tester.tap(find.byTooltip('Navigation'));
       await tester.pumpAndSettle();
@@ -167,8 +182,12 @@ void main() {
           .controller;
       expect(next, isNot(same(c)));
       expect(next.location.fix, isNull);
-      expect(service.calls, 1);
-      await tester.pumpWidget(const SizedBox());
+      expect(service.calls, 2);
+      service.pending?.complete(
+        const PhoneLocationResult(PhoneLocationStatus.unavailable),
+      );
+      await tester.pump();
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -183,7 +202,6 @@ void main() {
       await mountHome(tester, service);
       await tester.tap(find.byTooltip('Navigation'));
       await tester.pumpAndSettle();
-      await tapNavigationAction(tester, 'Use my location');
       await tapNavigationAction(tester, 'Open app settings');
       expect(
         find.textContaining('Settings could not be opened.'),
@@ -191,7 +209,7 @@ void main() {
       );
       expect(service.calls, 1);
       expect(service.appSettings, 1);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -203,11 +221,9 @@ void main() {
       expect(service.calls, 0);
       await tester.tap(find.byTooltip('Navigation'));
       await tester.pumpAndSettle();
-      expect(service.calls, 0);
-      await tapNavigationAction(tester, 'Use my location');
       expect(service.calls, 1);
-      expect(find.textContaining('Permission denied.'), findsOneWidget);
       await tapNavigationAction(tester, 'Open app settings');
+      expect(find.textContaining('Permission denied.'), findsOneWidget);
       expect(service.appSettings, 1);
       service.result = PhoneLocationResult(
         PhoneLocationStatus.available,
@@ -224,9 +240,13 @@ void main() {
       expect(service.calls, 2);
       expect(find.textContaining('Latitude: 14.5'), findsOneWidget);
       expect(find.textContaining('Approximate location'), findsOneWidget);
-      await tapNavigationAction(tester, 'Recenter illustration');
+      await tapNavigationAction(tester, 'Recenter map');
       expect(service.calls, 2);
-      await tester.pumpWidget(const SizedBox());
+      service.pending?.complete(
+        const PhoneLocationResult(PhoneLocationStatus.unavailable),
+      );
+      await tester.pump();
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -238,7 +258,8 @@ void main() {
       await tester.tap(find.byTooltip('Emergency assistance'));
       await tester.pumpAndSettle();
       expect(service.calls, 0);
-      await tapVisible(tester, find.text('Review local assistance request'));
+      await beginSos(tester);
+      await tapVisible(tester, find.text('Review request'));
       expect(service.calls, 1);
       expect(find.byType(AlertDialog), findsOneWidget);
       await tester.tap(find.text('Save locally'));
@@ -251,7 +272,7 @@ void main() {
         find.textContaining('Saved locally. No staff delivery.'),
         findsOneWidget,
       );
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -276,7 +297,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       expect(c.locating, isFalse);
       expect(service.cancels, 1);
-      service.pending!.complete(
+      service.pending?.complete(
         PhoneLocationResult(
           PhoneLocationStatus.available,
           fix: PhoneLocationFix(
@@ -294,7 +315,7 @@ void main() {
       await tester.pump();
       expect(service.calls, 1);
       expect(c.location.fix, isNull);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -317,12 +338,11 @@ void main() {
         await mountHome(tester, service);
         await tester.tap(find.byTooltip('Navigation'));
         await tester.pumpAndSettle();
-        await tapNavigationAction(tester, 'Use my location');
         await tapNavigationAction(tester, 'Open location settings');
         expect(service.deviceSettings, 1);
         expect(service.calls, 1);
         expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
+        await pumpMapWidget(tester, const SizedBox());
       },
     );
   }

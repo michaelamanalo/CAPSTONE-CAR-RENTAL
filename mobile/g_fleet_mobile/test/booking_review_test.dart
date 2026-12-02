@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/features/bookings/data/booking_store.dart';
@@ -108,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Welcome to G-FLEET'), findsOneWidget);
     expect(store.bookings, isEmpty);
-    await tapVisible(tester, find.text('Continue'));
+    await enterCustomerHome(tester);
     expect(currentStore(tester).bookings, isEmpty);
   });
   testWidgets('System Back after success follows the same return contract', (

@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
@@ -16,7 +18,6 @@ import 'package:g_fleet_mobile/features/tracking/domain/vehicle_tracking.dart';
 import 'customer_profile_test.dart' show openProfile;
 import 'home_screen_test.dart' show chooseTab;
 import 'booking_review_test.dart' show currentStore;
-import 'booking_form_test.dart' show tapVisible;
 
 void main() {
   final now = DateTime.utc(2026, 11, 27, 10);
@@ -218,9 +219,14 @@ void main() {
       final repo = MockCustomerAuthRepository(
         identity: const CustomerIdentity('real-owner', isBackend: true),
       );
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       await chooseTab(tester, 'Profile');
       final store = currentStore(tester);
       expect(find.byType(DevelopmentTools), findsNothing);

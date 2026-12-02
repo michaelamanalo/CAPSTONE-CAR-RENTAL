@@ -1,3 +1,6 @@
+import 'customer_profile_test_support.dart';
+import 'map_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
@@ -30,12 +33,17 @@ void main() {
         ..result = NetworkInterfaceState.unavailable;
       final auth = MockCustomerAuthRepository();
       addTearDown(source.events.close);
-      await tester.pumpWidget(
-        GFleetApp(authRepository: auth, connectivityService: source),
+      await pumpMapWidget(
+        tester,
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: auth,
+          connectivityService: source,
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Offline: no network interface'), findsOneWidget);
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       final store = currentStore(tester);
       store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Messages');
@@ -82,7 +90,7 @@ void main() {
       expect(c.messages.length, 1);
       expect(find.text('Saved locally'), findsOneWidget);
       expect(find.text('Local only. No staff delivery.'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -95,11 +103,16 @@ void main() {
         identity: const CustomerIdentity('owner-a', isBackend: true),
       );
       addTearDown(source.events.close);
-      await tester.pumpWidget(
-        GFleetApp(authRepository: auth, connectivityService: source),
+      await pumpMapWidget(
+        tester,
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: auth,
+          connectivityService: source,
+        ),
       );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       await chooseTab(tester, 'Messages');
       expect(
         find.textContaining('not connected to the rental shop'),
@@ -108,15 +121,16 @@ void main() {
       source.events.add(NetworkInterfaceState.unavailable);
       auth.emitNetworkFailure();
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('not connected to the rental shop'),
-        findsOneWidget,
-      );
+      expect(find.text('Customer access required'), findsOneWidget);
       expect(auth.identity!.userId, 'owner-a');
       source.events.add(NetworkInterfaceState.available);
       await tester.pumpAndSettle();
       expect(auth.establishCalls, 0);
       expect(auth.restoreCalls, 1);
+      // Connectivity restoration alone must not restore verified access.
+      expect(find.text('Customer access required'), findsOneWidget);
+      auth.emit(const CustomerIdentity('owner-a', isBackend: true));
+      await tester.pumpAndSettle();
       await chooseTab(tester, 'Home');
       await tester.tap(find.byTooltip('Notifications'));
       await tester.pumpAndSettle();
@@ -124,9 +138,9 @@ void main() {
       expect(find.textContaining('history is not configured'), findsOneWidget);
       auth.emit(const CustomerIdentity('owner-b', isBackend: true));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to G-FLEET'), findsOneWidget);
+      expect(find.text('Find your next ride'), findsOneWidget);
       expect(find.textContaining('owner-a'), findsNothing);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -141,8 +155,13 @@ void main() {
         ),
       );
       addTearDown(source.events.close);
-      await tester.pumpWidget(
-        GFleetApp(authRepository: auth, connectivityService: source),
+      await pumpMapWidget(
+        tester,
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: auth,
+          connectivityService: source,
+        ),
       );
       await tester.pumpAndSettle();
       expect(source.listens, 1);
@@ -166,7 +185,7 @@ void main() {
       expect(source.checks, 2);
       expect(auth.restoreCalls, 1);
       expect(auth.establishCalls, 0);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 
@@ -191,14 +210,18 @@ void main() {
       addTearDown(store.dispose);
       addTearDown(source.events.close);
       await network.setForeground(true);
-      await tester.pumpWidget(
-        BookingScope(
-          store: store,
-          child: MaterialApp(
-            builder: (context, child) =>
-                ConnectivityIndicator(controller: network, child: child!),
-            routes: {...AppRouter.routes}..remove('/'),
-            home: HomeScreen(locationService: gps),
+      await pumpMapWidget(
+        tester,
+        await withCompletedCustomerProfile(
+          tester,
+          BookingScope(
+            store: store,
+            child: MaterialApp(
+              builder: (context, child) =>
+                  ConnectivityIndicator(controller: network, child: child!),
+              routes: {...AppRouter.routes}..remove('/'),
+              home: HomeScreen(locationService: gps),
+            ),
           ),
         ),
       );
@@ -231,12 +254,14 @@ void main() {
       nav.search();
       expect(nav.inputError, 'Real destination search is not configured.');
       expect(nav.route, isNull);
-      expect(gps.calls, 1);
+      expect(gps.calls, 2);
       expect(
-        find.textContaining('Live map services are not configured'),
+        find.textContaining(
+          'Destination search and driving routes are not configured',
+        ),
         findsOneWidget,
       );
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
     },
   );
 }

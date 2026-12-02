@@ -1,38 +1,58 @@
 import 'package:flutter/material.dart';
 
+import '../customer_auth_scope.dart';
+import '../../profile/customer_profile.dart';
+import '../../profile/customer_profile_controller.dart';
 import 'auth_validators.dart';
 import 'widgets/auth_layout.dart';
-import 'widgets/password_field.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
-
   @override
   State<RegistrationScreen> createState() => _RegistrationScreenState();
 }
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _password = TextEditingController();
-
+  final _name = TextEditingController(),
+      _email = TextEditingController(),
+      _phone = TextEditingController();
   @override
   void dispose() {
-    _password.dispose();
+    _name.dispose();
+    _email.dispose();
+    _phone.dispose();
     super.dispose();
-  }
-
-  void _submit() {
-    if (_formKey.currentState!.validate()) showBackendNotice(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final controller = CustomerProfileScope.maybeOf(context);
+    final busy = controller?.saving == true || controller?.loading == true;
+    final local = controller?.owner?.isBackend != true;
+    void submit() {
+      if (busy || controller == null || !_formKey.currentState!.validate()) {
+        return;
+      }
+      FocusScope.of(context).unfocus();
+      controller.submit(
+        CustomerRegistration(
+          name: _name.text,
+          email: _email.text,
+          phone: _phone.text,
+        ),
+      );
+    }
+
     return AuthLayout(
-      title: 'Create your account',
-      description: 'Start your next journey with G-FLEET.',
+      title: 'Create your customer profile',
+      description: local
+          ? 'One-time local preview registration. No backend account is created.'
+          : 'Complete your customer details to continue.',
       formKey: _formKey,
       children: [
         TextFormField(
+          controller: _name,
           validator: AuthValidators.fullName,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
@@ -42,6 +62,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ),
         ),
         TextFormField(
+          controller: _email,
           validator: AuthValidators.email,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
@@ -51,23 +72,43 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             prefixIcon: Icon(Icons.mail_outline),
           ),
         ),
-        PasswordField(
-          controller: _password,
-          validator: AuthValidators.registrationPassword,
-          helperText: 'Use at least 8 characters.',
-          textInputAction: TextInputAction.next,
-        ),
-        PasswordField(
-          label: 'Confirm password',
+        TextFormField(
+          controller: _phone,
           validator: (value) =>
-              AuthValidators.confirmPassword(value, _password.text),
-          onSubmitted: _submit,
+              CustomerRegistration.normalizePhone(value ?? '') == null
+              ? 'Enter a valid Philippine mobile number.'
+              : null,
+          keyboardType: TextInputType.phone,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => submit(),
+          decoration: const InputDecoration(
+            labelText: 'Phone number',
+            hintText: '0917 123 4567 or +63 917 123 4567',
+            prefixIcon: Icon(Icons.phone_outlined),
+          ),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Create Account')),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Back to Login'),
+        const Text(
+          'Contact details are unverified. They cannot recover a lost anonymous account.',
         ),
+        if (local)
+          const Text(
+            'Development preview: personal details are saved unencrypted on this device. Do not use sensitive or real customer data.',
+          ),
+        if (controller?.error case final message?)
+          Text(message, semanticsLabel: message),
+        if (busy) const LinearProgressIndicator(),
+        FilledButton(
+          onPressed: busy || controller == null ? null : submit,
+          child: const Text('Continue'),
+        ),
+        if (controller?.error != null)
+          TextButton(
+            onPressed: () {
+              controller!.retry();
+              CustomerAuthScope.maybeOf(context)?.start();
+            },
+            child: const Text('Retry customer profile'),
+          ),
       ],
     );
   }

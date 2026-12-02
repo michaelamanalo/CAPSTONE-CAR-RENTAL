@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -57,7 +59,9 @@ void main() {
   testWidgets(
     'queued Continue cannot create another Home or clear its booking visit',
     (tester) async {
-      await tester.pumpWidget(const GFleetApp());
+      await tester.pumpWidget(
+        const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+      );
       final enter = filledAction(tester, 'Continue');
       enter();
       enter();
@@ -80,7 +84,9 @@ void main() {
   );
 
   testWidgets('queued Development Login opens one login route', (tester) async {
-    await tester.pumpWidget(const GFleetApp());
+    await tester.pumpWidget(
+      const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+    );
     final enter = tester
         .widget<TextButton>(
           find.widgetWithText(TextButton, 'Development Login'),
@@ -97,7 +103,9 @@ void main() {
   testWidgets('queued demo entry keeps one Home and one active demo session', (
     tester,
   ) async {
-    await tester.pumpWidget(const GFleetApp());
+    await tester.pumpWidget(
+      const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+    );
     await tapVisible(tester, find.text('Development Login'));
     final enter = tester
         .widget<OutlinedButton>(
@@ -218,7 +226,12 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       final repo = DelayedInitialization();
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pump();
       expectAnnouncement(tester, 'Preparing customer access…');
       await tester.pump(const Duration(seconds: 21));

@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
@@ -180,8 +182,10 @@ void main() {
         addTearDown(tester.view.resetViewInsets);
         addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        await tester.pumpWidget(const GFleetApp());
-        await tapVisible(tester, find.text('Continue'));
+        await tester.pumpWidget(
+          const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+        );
+        await enterCustomerHome(tester);
         await chooseTab(tester, 'Profile');
         final tools = tester.widget<DevelopmentTools>(
           find.byType(DevelopmentTools),
@@ -226,9 +230,14 @@ void main() {
       final repo = MockCustomerAuthRepository(
         identity: const CustomerIdentity('local-a', isBackend: false),
       );
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       await openChat(tester);
       await tester.enterText(messageInput, 'private a');
       repo.emit(const CustomerIdentity('local-a', isBackend: false));
@@ -242,21 +251,21 @@ void main() {
       repo.emit(const CustomerIdentity('local-b', isBackend: false));
       await tester.pumpAndSettle();
       expect(find.byType(ChatScreen), findsNothing);
-      expect(find.text('Welcome to G-FLEET'), findsOneWidget);
-      await tapVisible(tester, find.text('Continue'));
+      expect(find.text('Find your next ride'), findsOneWidget);
+      await enterCustomerHome(tester);
       await openChat(tester);
       expect(tester.widget<TextField>(messageInput).controller!.text, isEmpty);
       expect(find.text('private a'), findsNothing);
       repo.emit(const CustomerIdentity('real-customer', isBackend: true));
       await tester.pumpAndSettle();
       expect(find.byType(ChatScreen), findsNothing);
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       await openChat(tester);
       expect(find.text(unavailableMessagingNotice), findsOneWidget);
       expect(messageInput, findsNothing);
       repo.emitNetworkFailure();
       await tester.pumpAndSettle();
-      expect(find.text(unavailableMessagingNotice), findsOneWidget);
+      expect(find.text('Customer access required'), findsOneWidget);
       expect(messageInput, findsNothing);
       repo.emit(
         const CustomerIdentity('another-real-customer', isBackend: true),
@@ -274,15 +283,18 @@ void main() {
     );
     controller.dispose();
     await tester.pumpWidget(
-      MaterialApp(
-        routes: {AppRouter.chat: AppRouter.routes[AppRouter.chat]!},
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).pushNamed(
-              AppRouter.chat,
-              arguments: ChatRouteArguments(controller),
+      await withCompletedCustomerProfile(
+        tester,
+        MaterialApp(
+          routes: {AppRouter.chat: AppRouter.routes[AppRouter.chat]!},
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).pushNamed(
+                AppRouter.chat,
+                arguments: ChatRouteArguments(controller),
+              ),
+              child: const Text('Open expired chat'),
             ),
-            child: const Text('Open expired chat'),
           ),
         ),
       ),

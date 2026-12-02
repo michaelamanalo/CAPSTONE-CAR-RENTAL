@@ -54,9 +54,10 @@ class _LocationActionsState extends State<LocationActions> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Use my location or reviewing assistance requests a single foreground '
-          'phone reading. Android may ask for location permission. Coordinates '
-          'stay in this local visit; no tracking or upload. Location is optional.',
+          'Use my location requests one foreground phone snapshot. Android may '
+          'ask for permission. No background tracking. SOS records stay in this '
+          'local visit. Maps request visible tiles from OpenStreetMap, exposing '
+          'your IP and the viewed map area. Location is optional.',
         ),
         OutlinedButton.icon(
           onPressed: widget.busy ? null : () => widget.onRequest(),

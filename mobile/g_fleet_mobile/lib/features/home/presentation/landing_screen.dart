@@ -5,13 +5,44 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/automotive_entry.dart';
 import '../../auth/presentation/customer_auth_notice.dart';
+import '../../profile/customer_profile_controller.dart';
+import '../../auth/customer_auth_scope.dart';
+import '../../auth/customer_auth.dart';
 
-class LandingScreen extends StatelessWidget {
+class LandingScreen extends StatefulWidget {
   const LandingScreen({super.key});
+
+  @override
+  State<LandingScreen> createState() => _LandingScreenState();
+}
+
+class _LandingScreenState extends State<LandingScreen> {
+  bool _autoForwarded = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final profile = CustomerProfileScope.maybeOf(context);
+    final auth = CustomerAuthScope.maybeOf(context);
+    final backendReady =
+        auth?.identity?.isBackend == true &&
+        auth?.status == CustomerAuthStatus.authenticated;
+    if (!_autoForwarded &&
+        (backendReady ||
+            (profile?.complete == true && profile?.restored == true))) {
+      _autoForwarded = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            (CustomerProfileScope.maybeOf(context)?.complete == true ||
+                (CustomerAuthScope.maybeOf(context)?.identity?.isBackend ==
+                        true &&
+                    CustomerAuthScope.maybeOf(context)?.status ==
+                        CustomerAuthStatus.authenticated))) {
+          Navigator.of(context).pushNamed(AppRouter.home);
+        }
+      });
+    }
     return Scaffold(
       body: SafeArea(
         child: AutomotiveEntry(

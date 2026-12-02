@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,12 +25,14 @@ Future<void> openProfile(WidgetTester tester, {bool demo = false}) async {
 
 void main() {
   testWidgets(
-    'Guest Profile explains preview without fabricating customer data',
+    'Registered local Profile shows saved owner data without demo identity',
     (tester) async {
       await openProfile(tester);
       expect(find.text('Customer Profile'), findsOneWidget);
       expect(find.text('Local preview session'), findsOneWidget);
-      expect(find.textContaining('without signing in'), findsOneWidget);
+      expect(find.text('Test Customer'), findsOneWidget);
+      expect(find.text('customer@example.com'), findsOneWidget);
+      expect(find.text('+639171234567'), findsOneWidget);
       expect(find.bySemanticsLabel('Guest avatar'), findsOneWidget);
       expect(find.text('Alex Demo'), findsNothing);
       expect(find.text('customer@example.invalid'), findsNothing);
@@ -48,17 +52,14 @@ void main() {
           .widget<CustomerProfileScreen>(find.byType(CustomerProfileScreen))
           .session;
       expect(session.authenticatedUserId, isNull);
-      expect(
-        find.text('Preview reference: ${session.displayReference}'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Customer reference:'), findsOneWidget);
       expect(find.byType(TextFormField), findsNothing);
       final store = currentStore(tester);
       store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(store.bookings, isEmpty);
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       await chooseTab(tester, 'Profile');
       final next = tester
           .widget<CustomerProfileScreen>(find.byType(CustomerProfileScreen))
@@ -211,7 +212,7 @@ void main() {
     }
   }
 
-  for (final action in ['Login', 'Register']) {
+  for (final action in ['Login']) {
     for (final brightness in Brightness.values) {
       testWidgets(
         'Development $action entry remains usable at 320px/2x in ${brightness.name}',

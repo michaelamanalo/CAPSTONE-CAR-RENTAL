@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/main.dart' as entry;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets(
     'Startup opens landing and supports forward and back navigation',
     (tester) async {
@@ -12,7 +14,7 @@ void main() {
       expect(find.text('Welcome to G-FLEET'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Find your next ride'), findsOneWidget);
+      expect(find.text('Create your customer profile'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

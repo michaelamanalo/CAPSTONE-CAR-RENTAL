@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -167,7 +169,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(store.bookings, isEmpty);
-    await tapVisible(tester, find.text('Continue'));
+    await enterCustomerHome(tester);
     await chooseTab(tester, 'Bookings');
     expect(find.text('No bookings yet'), findsOneWidget);
     expect(find.textContaining('MOCK-000001'), findsNothing);

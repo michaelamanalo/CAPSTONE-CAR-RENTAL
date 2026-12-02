@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../customer_profile_controller.dart';
 import '../../../core/development/development_seed_controller.dart';
 import '../../../core/development/development_tools.dart';
 import '../../auth/customer_session.dart';
@@ -51,6 +52,9 @@ class CustomerProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final customer = kDebugMode ? demoSession?.customer : null;
+    final profile = customer == null
+        ? CustomerProfileScope.maybeOf(context)?.profile
+        : null;
     final verifiedId = CustomerAuthScope.maybeOf(context)?.verifiedUserId;
     return SingleChildScrollView(
       key: const PageStorageKey('customer-profile'),
@@ -81,7 +85,28 @@ class CustomerProfileScreen extends StatelessWidget {
                 ),
               ),
               _section(context, 'Account information', [
-                if (customer == null) ...[
+                if (customer == null && profile != null) ...[
+                  Text(
+                    profile.name,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Text(profile.email),
+                  Text(profile.phoneNumber),
+                  Text('Customer reference: ${profile.userId}'),
+                  Text(
+                    profile.isLocal
+                        ? 'Local preview session'
+                        : 'Customer profile',
+                  ),
+                  const Text(
+                    'Contact details are unverified and cannot recover a lost anonymous account.',
+                  ),
+                  if (profile.isLocal)
+                    const Text(
+                      'Local customer role. Development data saved unencrypted on this device.',
+                    ),
+                  const CustomerAuthNotice(),
+                ] else if (customer == null) ...[
                   Text(
                     verifiedId == null
                         ? 'Local preview session'

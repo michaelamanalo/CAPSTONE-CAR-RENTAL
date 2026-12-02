@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
@@ -211,9 +213,14 @@ void main() {
       final repo = MockCustomerAuthRepository(
         identity: const CustomerIdentity('a', isBackend: false),
       );
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       final store = currentStore(tester);
       store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
@@ -224,7 +231,7 @@ void main() {
       repo.emit(const CustomerIdentity('b', isBackend: false));
       await tester.pumpAndSettle();
       expect(old.controller.notifications, isEmpty);
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       final fresh = await openCenter(tester);
       expect(fresh.controller.notifications, isEmpty);
       await tester.binding.handlePopRoute();
@@ -232,7 +239,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(fresh.controller.available, isFalse);
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       expect((await openCenter(tester)).controller.notifications, isEmpty);
     },
   );
@@ -242,9 +249,14 @@ void main() {
       final repo = MockCustomerAuthRepository(
         identity: const CustomerIdentity('real', isBackend: true),
       );
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       final center = await openCenter(tester);
       expect(find.text('Notification service unavailable'), findsOneWidget);
       repo.emitNetworkFailure();

@@ -1,8 +1,9 @@
 # G-FLEET mobile
 
 Flutter customer prototype for browsing vehicles and creating local mock
-bookings for a single rental shop. From Landing, tap Continue to start a
-local preview session automatically and browse or book without credentials.
+bookings for a single rental shop. First-time local customers enter name, email
+and Philippine mobile number before Home; returning completed profiles restore
+without repeating registration. No customer password or OTP is required.
 Visit the shop for payment and vehicle handover. The app collects no online
 payments. See [Task 011](TASK_011_REPORT.md) for the workflow and checks, and
 [Customer authentication design](docs/CUSTOMER_AUTH_DESIGN.md) for the
@@ -81,7 +82,8 @@ lib/
         widgets/booking_summary.dart # Schedule, duration and estimate
     messages/                      # Message model, memory repository and chat
     emergency/                     # Local SOS model, repository and confirmation
-    navigation/                    # Destination state and illustrative map
+    navigation/                    # Interactive OSM map and destination state
+    profile/                       # Owner-scoped profile model, storage and entry guard
 test/
   auth_ui_test.dart                  # Forms, validation, navigation, keyboard
   demo_customer_test.dart            # Demo entry, cleanup, and preview isolation
@@ -98,9 +100,11 @@ test/
   messaging_test.dart               # Chat, drafts, fixtures and accessibility
   emergency_controller_test.dart    # SOS lifecycle, retries and location
   emergency_test.dart               # Entries, confirmation and layouts
-  navigation_test.dart              # Placeholder, route state and SOS return
+  navigation_test.dart              # OSM map, route state and SOS return
   phone_location_service_test.dart  # Fake native platform and cancellation
-  phone_location_integration_test.dart # Explicit capture, settings and privacy
+  phone_location_integration_test.dart # Automatic capture, settings and privacy
+  customer_registration_domain_test.dart # Normalization, storage, isolation, retry
+  customer_registration_test.dart   # Entry, restore, guarded routes and layouts
   widget_test.dart                   # Startup, forward/back, system themes
 ```
 
@@ -120,11 +124,12 @@ nested navigation or URL/deep-link requirements arrive.
 ## Development authentication UI (Task 002)
 
 In debug builds, Landing shows Development Login for credential-free demo access.
-The original forms are preserved separately. Normal customer entry uses Continue.
+Legacy Login and Forgot Password remain informational development forms.
+Task 022.3 replaces customer Registration with the passwordless flow below.
 
 | Route | Screen | Navigation |
 | --- | --- | --- |
-| `/` | Landing | Continue to Home; Development Login in debug |
+| `/` | Landing | Customer entry gate; Development Login in debug |
 | `/home` | Customer dashboard | Back to Landing (preview) or Login (demo) |
 | `/vehicle-details` | Selected sample vehicle | Back to the existing dashboard state |
 | `/booking-form` | Local booking inputs | Continue to Review; Back to Details |
@@ -132,43 +137,42 @@ The original forms are preserved separately. Normal customer entry uses Continue
 | `/booking-details` | Local booking by stable ID | Back to the same My Bookings tab/scroll |
 | `/chat` | Local single-shop conversation | Back preserves visit-owned draft |
 | `/emergency` | Local assistance preparation | Confirmation only; no staff delivery |
-| `/navigation` | Illustrative navigation preparation | Shared SOS and explicit phone location |
+| `/navigation` | OpenStreetMap and foreground phone snapshot | Shared SOS, location settings and recenter |
 | `/login` | Login | Registration, Forgot Password, Back to Landing |
-| `/register` | Registration | Back to Login |
+| `/register` | Passwordless registration | Required profile gate before customer routes |
 | `/forgot-password` | Password recovery | Back to Login |
 
-Auth links push routes; app-bar Back, Android Back, and the explicit Back to Login
-links pop the current screen. Returning to Login preserves its in-memory input
-without adding another Login route. These are local navigation flows; there are
-no protected booking routes. Batch 02 separately manages configured anonymous
-authentication. Continue opens the Home
-dashboard preview and does not represent an authenticated session.
-
-No approved registration schema or password policy was found in the repository.
-The temporary registration fields are Full name, Email address, Password, and
-Confirm password. Validation is centralized in `auth_validators.dart`:
-
-- Required fields reject empty or whitespace-only input.
-- Email validation ignores surrounding whitespace and checks a basic
-  `local@domain.suffix` format, not deliverability.
-- Login requires a nonblank password, with no registration length rule applied.
-- Registration requires at least eight Unicode code points in the password.
-  This is a temporary frontend rule, not an approved security policy. No
-  uppercase, number, or symbol rule is imposed.
-- Confirmation must match the original password exactly; passwords are not
-  trimmed or normalized for length or comparison.
-
-Invalid submissions display field-specific errors. Each password field has its
-own accessible visibility toggle. Forms use local widget state and a scrollable,
-width-constrained layout so fields and buttons remain reachable with the keyboard
-open. No repository, authentication service, or state-management package is added.
-
-Valid Login/Create Account submissions only show:
+Development Login requires a basic email and nonblank password and retains its
+visibility control. Valid Login submissions only show:
 “Authentication will be available after backend integration.” Valid recovery
 submissions show: “Password recovery is not connected yet. No reset email has
-been sent.” They do not navigate to Home, create an account/session, send a reset
-email, call an API, or log/store credentials. Inputs exist only in widget memory
-while the relevant screen remains mounted; no local persistence is configured.
+been sent.” Neither form creates an account, sends mail or stores credentials.
+The separate debug Demo Customer action still requires no credentials.
+
+## Passwordless customer registration (Task 022.3)
+
+Registration collects Full name, Email address and Phone number only. It trims
+input, validates basic email/mobile syntax and normalizes Philippine `09`/`+63`
+mobile numbers to `+639xxxxxxxxx`. Formatting does not verify contact ownership.
+Owner-scoped lookup and idempotent creation sit behind an injectable repository;
+pending operations are bounded, repeated submission is guarded, and errors retain
+input. Customer routes require a completed active profile, with a separate
+debug-only demo exception. Returning completed profiles enter Home automatically.
+
+Default development storage reuses SharedPreferences for a stable random local
+identity and that owner's profile. It contains unencrypted prototype contact PII,
+separate from SDK credentials, and never authenticates a backend customer. Local
+role is labeled explicitly; business/customer ID and authentication ID are
+distinct. Unverified contacts cannot recover a lost anonymous account. Clearing
+app data removes local registration; visit-owned bookings/messages retain their
+existing cleanup behavior.
+
+Configured production authentication still uses the existing SDK/controller and
+recovery protections. Its profile path remains unavailable until an approved
+backend adapter exists; it never falls back to a local completed profile. No live
+signup, USERS insertion, SQL, RLS/configuration or staff-auth change was performed.
+See [registration design](docs/CUSTOMER_REGISTRATION_DESIGN.md) and
+[Task 022.3 report](TASK_022_3_REPORT.md) for exact behavior and verification.
 
 ## Development-only demo customer (Task 002.1)
 
@@ -347,13 +351,12 @@ DEMO stays debug-only on Details; name/email/Exit Demo remain Profile-only. No
 pricing rules, real status transitions, backend calls or dependencies were added.
 See TASK_008_REPORT.md for results, limits and the deferred Android checklist.
 
-## Customer Profile (Tasks 009 and 011)
+## Customer Profile (Tasks 009, 011 and 022.3)
 
-Normal Profile shows a local preview reference automatically generated for the
-current Home visit and explains that no authenticated account is active. The
-reference is display-only, resets with the visit, and may repeat across app
-restarts. Profile offers My Bookings and guidance to speak with shop staff.
-Development Login and Registration remain accessible through the debug entry.
+Normal Profile shows the current owner's name, email, normalized phone, customer
+reference and clearly identified local customer role. It retains My Bookings,
+shop support and development fixture controls. No profile editing, verified
+contact recovery or role selection is implemented.
 
 Demo Profile retains the established fictional identity and Exit Demo. Exit
 clears identity and local bookings and returns to Login. The existing DEMO
@@ -385,24 +388,26 @@ in the app theme. Reserve top-level `data/models`, `data/repositories`, and
 otherwise. These unused locations are documented, not populated with placeholder
 classes or files.
 
-Live rental database operations, geographic maps/routes, backend messaging,
+Live rental database operations, driving routes, backend messaging,
 emergency delivery and notifications remain future work. Phone location and local
 SOS preparation are implemented below. Configured anonymous authentication uses the SDK. The
 debug-only demo identity is fictional UI data with no backend access.
 
 ## Manual smoke check
 
-1. Run on an Android 12 device or emulator and confirm the welcome screen opens.
-2. Tap Continue and confirm the sample vehicle dashboard appears without DEMO.
-3. Use the app-bar Back arrow, then repeat using Android Back; both return home
-   to the welcome screen.
+1. On a fresh local installation, confirm Landing opens. Tap Continue and complete
+   the three-field registration with fictional contacts; no password/OTP is required.
+2. Confirm Home and Profile show the saved local customer without DEMO. Restart
+   without clearing app data: Home should open without repeated registration.
+3. Use Android Back from Home to return to Landing; secondary screens retain their
+   app-bar Back actions. Re-enter and confirm bookings reset but the profile remains.
 4. Change the device between light and dark mode and confirm both screens follow.
 5. From debug Landing, tap Development Login. Submit empty fields, then an invalid email. Check
    field errors and toggle password visibility.
-6. Open Create an account. Check required fields, a password shorter than eight
-   characters, and a mismatched confirmation. Test both visibility controls.
-7. Submit valid Login and registration forms. Confirm only the backend notice
-   appears and the app stays on the form.
+6. With no completed profile, open registration. Check required fields, malformed
+   email and invalid mobile numbers; valid `09` and `+63` formats normalize alike.
+7. Legacy valid Login remains informational. Debug Continue as Demo Customer
+   requires no credentials; identity and Exit Demo remain Profile-only.
 8. Open Forgot password? and test empty, invalid, and valid email input. Confirm
    the valid notice explicitly says no reset email was sent.
 9. Test Back to Login links, app-bar Back, and Android Back. Open the keyboard
@@ -441,8 +446,9 @@ use. Normal customer entry continues through Landing > Continue.
 ## Supabase anonymous authentication (Batch 02)
 
 Startup restores a configured customer session or establishes an anonymous
-identity once. Landing and Profile show status and controlled retry, with local
-preview available when configuration/authentication is unavailable. Normal
+identity once. Landing and Profile show status and controlled retry. Local
+registration is available in unconfigured development mode; failed/recovering
+backend authentication does not unlock local profile access. Normal
 Continue needs no email/password. Auth identity changes clear all local mock
 booking data and return navigation to Landing. Returning from Home clears
 visit-local bookings while preserving the SDK identity for later app launches.
@@ -500,66 +506,59 @@ See TASK_015_REPORT.md, TASK_016_REPORT.md and BATCH_03_REPORT.md for actual
 verification, limitations and Android checks. The future Realtime design is in
 docs/MESSAGING_INTEGRATION_DESIGN.md.
 
-## Emergency assistance (Task 017)
+## Emergency assistance and OpenStreetMap
 
-Home and Booking Details provide the shared Emergency assistance screen. Its
-provisional category and optional incident description are reviewed in an
-accessible confirmation before an in-memory local request is saved. Cancellation
-keeps the draft, and retry retains the request reference while attaching the
-location actually shown in confirmation. No staff or emergency services are
-contacted. General assistance needs neither a booking nor a GPS reading.
+Home and Booking Details share the visit-owned emergency controller. The main
+screen has one prominent red SOS button. Pressing it attempts one foreground
+phone snapshot, then shows plain incident choices (Vehicle breakdown, Flat tire,
+Battery issue, Accident, Out of fuel, Medical emergency, Other). Description is
+optional. Confirmation shows the selected incident, original capture time,
+coordinates/accuracy or clear GPS fallback, and the prototype disclaimer.
+Save locally creates an in-memory request; no staff/emergency service is contacted.
+Backend identities retain the existing unavailable-submission restriction.
 
-The Home-owned controller checks visit/identity ownership and revalidates any
-local booking association. Explicit debug seed scenarios demonstrate available,
-unavailable and inaccurate fictional location, local save failure, saved
-requests and fictional acknowledgment. Reset/Clear preserve manually saved
-requests and clear active fictional location previews. Emergency/message fixture
-revisions are independent.
+Internal categories stay out of customer copy. `EmergencyRequest.toLogPayload()`
+prepares immutable structured incident/identity/booking/location/status data for a
+future authorized backend; it sends nothing. Fixture coordinates are never
+exported as phone coordinates. Normal retries retain reference IDs; an uncertain
+timed-out save freezes its payload through later errors until success or an
+explicit New request. Home ownership/disposal gates reject late callbacks.
 
-core/location defines the shared cancellable service, source-aware fix and
-preview used by emergency/navigation. The provisional freshness threshold is
-two minutes. Invalid/future readings are rejected and stale snapshots labeled.
-See TASK_017_REPORT.md and docs/EMERGENCY_RESPONSE_INTEGRATION_DESIGN.md.
-Actual foreground GPS is introduced separately in Task 019.
+Navigation now renders a real interactive OpenStreetMap with flutter_map 8.4.0
+and latlong2 0.9.1. Opening Map automatically attempts location once; a fresh phone
+snapshot centers the camera and places a marker. Recenter restores it. Denied,
+blocked, services-off, timeout and error states offer settings/explicit retry.
+Without a fresh phone fix the map uses a clearly labeled default world view.
+Fictional fixtures remain textual examples and never draw a geographic route or
+pretend to be the customer's phone location. Destination search and driving
+routes remain unavailable. SOS preserves navigation context on return.
 
-## Navigation and foreground phone location (Tasks 018/019)
+Geolocator 14.1.2 is shared per Home visit. Startup, ordinary browsing, resume and
+return from Settings do not initiate capture; Map entry and the SOS button do.
+Granted permission is reused. A recent snapshot (within two minutes) is reused
+only after current service/permission/precision checks, preserving its native
+capture timestamp and accuracy. A precision downgrade requires a new reading.
+A permission denial does not repeatedly prompt in the visit. Acquisition is
+bounded and stops after one result; Back, background and owner changes cancel it.
+Only existing Android coarse/fine location permissions are used; no background
+tracking, foreground-service mode, tracker hardware or Google Maps is enabled.
 
-Home and Booking Details open the visit-owned Navigation screen. Destination
-text validates and clears locally; real search, maps and routes are unconfigured.
-The replaceable illustration is symbolic, never a geographic map. Recenter only
-updates that illustration. Explicit debug scenarios may show fictional routes,
-destinations or failures; ordinary input never creates invented coordinates.
-SOS opens the same emergency feature and preserves navigation state on return.
+OSM tiles use `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, application-specific
+User-Agent `G-FLEET/1.0 (com.example.g_fleet_mobile)`, visible copyright/legal link,
+normal HTTP-aware caching, and no bulk/offline prefetch. Viewed tile area and IP
+are necessarily exposed to OpenStreetMap; a map centered on a phone snapshot
+therefore reveals its approximate area. Tile images may remain in device cache.
+GPS snapshots and SOS logs remain in visit memory; there is no location-history
+upload, backend synchronization or dispatch. Tiles stop immediately on background
+and are detached while SOS covers Map; resume creates a fresh tile provider
+without automatically acquiring GPS.
 
-Use my location explicitly requests one foreground phone reading through
-Geolocator 14.1.2. SOS Review likewise attempts a reading before its existing
-confirmation. Both share one cancellable service for the Home visit. Permission
-rationale/settings guidance, approximate access, accuracy, original capture time
-and provisional two-minute freshness labels are shown. Missing GPS never prevents
-local assistance preparation. No live Google Maps API or tracker is involved.
-
-Only Android coarse/fine location permissions were added. Startup, ordinary
-browsing, resume and return from Settings never initiate capture. Permission
-denial does not repeatedly prompt within the visit; an explicit retry rechecks
-current grants. Acquisition is bounded, stops after one result and cancels on
-Back, background or visit/identity termination. The OS permission dialog itself
-cannot be dismissed by the app. No background/continuous tracking, location
-history storage or phone-coordinate transmission is implemented. Saved local
-SOS snapshots remain in visit memory only. Fixtures are always labeled fictional.
-
-See docs/PHONE_LOCATION_SERVICE.md and
-docs/MOBILE_NAVIGATION_INTEGRATION_DESIGN.md for architecture, privacy limits,
-provider setup deferred to future authorization and physical Android procedures.
-TASK_017_REPORT.md through TASK_019_REPORT.md and BATCH_04_REPORT.md distinguish
-automated checks, Android compilation and pending physical GPS/live verification.
-
-Final Batch04 verification: all233 Flutter tests passed, analyzer clean,
-format93 files/0 changes, and Android debug APK compiled with the documented
-process-local non-incremental Gradle workaround. Android manifest inspection
-confirmed no background/foreground-service permission. Physical Android12 GPS,
-permission/privacy-indicator behavior, profile/release and live integration remain
-pending owner verification. BATCH_04_REPORT.md contains the combined checklist.
-
+See [current SOS/OSM report](TASK_SOS_OSM_REPORT.md),
+[phone location architecture](docs/PHONE_LOCATION_SERVICE.md), and
+[navigation integration design](docs/MOBILE_NAVIGATION_INTEGRATION_DESIGN.md).
+Earlier TASK_017 through TASK_019 and Batch reports describe historical checks.
+Physical Android GPS, permission dialogs, tile networking/cache, licensing link,
+accessibility and background cancellation remain manual verification items.
 ## Local Notification Center
 
 Home's dashboard bell opens visit-local notices with unread filters and read
@@ -577,7 +576,7 @@ indicators leave local browsing, bookings, messages and SOS preparation usable;
 an available interface does not verify internet, authentication or map services.
 Connectivity changes trigger no auth retry, synchronization, sending or GPS capture.
 Message load/save and local SOS saves time out after15seconds with retained text
-and explicit duplicate-safe retry. Real maps/staff messaging/notification history/
+and explicit duplicate-safe retry. Staff messaging/notification history/
 emergency delivery remain unconfigured. See
 [offline architecture](docs/OFFLINE_AND_CONNECTIVITY_DESIGN.md) and
 [Task021 report](TASK_021_REPORT.md). Physical Android verification remains pending.
@@ -589,7 +588,7 @@ Auth/message/SOS statuses have meaningful announcements; GPS and saved-assistanc
 states use readable labels. Developer Tools scenario menus support enlarged text.
 The existing theme and four tabs remain. See [Task022 report](TASK_022_REPORT.md)
 and the [eleven-feature readiness matrix](docs/MOBILE_INTEGRATION_READINESS.md).
-Production backend/maps/guidance and physical Android accessibility/GPS checks
+Production backend/guidance and physical Android accessibility/GPS checks
 remain pending; local examples do not synchronize automatically.
 
 Batch05 final verification:288 tests passed; final analysis clean; formatting110

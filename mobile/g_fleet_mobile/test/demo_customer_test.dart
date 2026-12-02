@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +16,9 @@ Future<void> tapText(WidgetTester tester, String text) async {
 }
 
 Future<void> openDemo(WidgetTester tester) async {
-  await tester.pumpWidget(const GFleetApp());
+  await tester.pumpWidget(
+    const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+  );
   await tapText(tester, 'Development Login');
   await tapText(tester, 'Continue as Demo Customer');
 }
@@ -24,7 +28,9 @@ void main() {
     'Debug login offers a secondary demo button without credentials',
     (tester) async {
       expect(kDebugMode, isTrue);
-      await tester.pumpWidget(const GFleetApp());
+      await tester.pumpWidget(
+        const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+      );
       await tapText(tester, 'Development Login');
       expect(find.byType(TextFormField), findsNothing);
       expect(
@@ -105,7 +111,9 @@ void main() {
   testWidgets('Landing preview has no demo identity or exit action', (
     tester,
   ) async {
-    await tester.pumpWidget(const GFleetApp());
+    await tester.pumpWidget(
+      const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+    );
     await tapText(tester, 'Continue');
     expect(find.text('Find your next ride'), findsOneWidget);
     expect(find.text('DEMO'), findsNothing);

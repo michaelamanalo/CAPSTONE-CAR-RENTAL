@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../profile/presentation/customer_entry_gate.dart';
+
 import '../../../core/location/phone_location_service.dart';
 import '../../../core/location/geolocator_phone_location_service.dart';
 import '../../navigation/presentation/navigation_controller.dart';
@@ -33,7 +35,7 @@ import '../../notifications/data/notification_repository.dart';
 import '../../notifications/presentation/notification_controller.dart';
 import '../../notifications/presentation/notification_center_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, this.demoSession, this.locationService});
 
   final DemoCustomerSession? demoSession;
@@ -42,10 +44,24 @@ class HomeScreen extends StatefulWidget {
   final PhoneLocationService? locationService;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  Widget build(BuildContext context) => CustomerEntryGate(
+    demoSession: demoSession,
+    builder: (_) => _HomeContent(
+      demoSession: demoSession,
+      locationService: locationService,
+    ),
+  );
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeContent extends StatefulWidget {
+  const _HomeContent({this.demoSession, this.locationService});
+  final DemoCustomerSession? demoSession;
+  final PhoneLocationService? locationService;
+  @override
+  State<_HomeContent> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<_HomeContent> {
   int _selectedTab = 0;
   int _previousMainTab = 0;
   BookingStore? _bookings;

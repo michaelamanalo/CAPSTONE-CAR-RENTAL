@@ -1,3 +1,6 @@
+import 'customer_profile_test_support.dart';
+import 'map_test_support.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
 
@@ -11,7 +14,8 @@ import 'package:g_fleet_mobile/features/navigation/presentation/navigation_contr
 import 'package:g_fleet_mobile/features/navigation/presentation/navigation_screen.dart';
 import 'package:g_fleet_mobile/features/navigation/domain/navigation_models.dart';
 import 'package:g_fleet_mobile/features/navigation/data/navigation_repository.dart';
-import 'package:g_fleet_mobile/features/navigation/presentation/widgets/illustrative_map.dart';
+import 'package:g_fleet_mobile/features/navigation/presentation/widgets/current_phone_map.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:g_fleet_mobile/features/emergency/presentation/emergency_screen.dart';
 import 'package:g_fleet_mobile/features/emergency/presentation/emergency_controller.dart';
 import 'package:g_fleet_mobile/features/emergency/data/emergency_repository.dart';
@@ -47,8 +51,11 @@ class ControlledLocation implements PhoneLocationService {
 }
 
 Future<void> openNavigation(WidgetTester tester) async {
-  await tester.pumpWidget(const GFleetApp());
-  await tapVisible(tester, find.text('Continue'));
+  await pumpMapWidget(
+    tester,
+    const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+  );
+  await enterCustomerHome(tester);
   await tester.tap(find.byTooltip('Navigation'));
   await tester.pumpAndSettle();
 }
@@ -331,13 +338,16 @@ void main() {
     },
   );
   testWidgets('Home exposes navigation preparation', (tester) async {
-    await tester.pumpWidget(const GFleetApp());
+    await pumpMapWidget(
+      tester,
+      const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+    );
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Navigation'), findsOneWidget);
     await tester.tap(find.byTooltip('Navigation'));
     await tester.pumpAndSettle();
-    expect(find.text('Illustrative map — not geographic'), findsOneWidget);
+    expect(find.byType(CurrentPhoneMap), findsOneWidget);
   });
   testWidgets(
     'fixture route is visibly fictional and lifecycle cancels only pending navigation',
@@ -363,22 +373,16 @@ void main() {
       seed.selectNavigationScenario(DevelopmentNavigationScenario.routePreview);
       seed.load();
       c.applyDevelopment(seed);
-      await tester.pumpWidget(
+      await pumpMapWidget(
+        tester,
         MaterialApp(
           home: NavigationScreen(
             arguments: NavigationRouteArguments(c, emergency),
           ),
         ),
       );
-      expect(
-        tester.widget<IllustrativeMap>(find.byType(IllustrativeMap)).showRoute,
-        isTrue,
-      );
-      await tester.scrollUntilVisible(
-        find.text('Fictional example: 2 km'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(find.byType(PolylineLayer), findsNothing);
+      await tapNavigationFinder(tester, find.text('Fictional example: 2 km'));
       expect(find.text('Fictional example: 8 min'), findsOneWidget);
       final request = c.prepareLocation();
       await tester.pump();
@@ -394,7 +398,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpWidget(const SizedBox());
+      await pumpMapWidget(tester, const SizedBox());
       c.dispose();
       emergency.dispose();
       seed.dispose();
@@ -405,7 +409,7 @@ void main() {
     'input validation, clear, recenter and SOS return preserve state',
     (tester) async {
       await openNavigation(tester);
-      expect(find.byType(IllustrativeMap), findsOneWidget);
+      expect(find.byType(CurrentPhoneMap), findsOneWidget);
       await tapNavigationAction(tester, 'Search destination');
       expect(find.text('Enter a destination.'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'A real address');
@@ -416,7 +420,7 @@ void main() {
       );
       await tapNavigationAction(tester, 'Preview route');
       expect(find.textContaining('Route service unavailable.'), findsOneWidget);
-      await tapNavigationAction(tester, 'Recenter illustration');
+      await tapNavigationAction(tester, 'Recenter map');
       expect(currentNavigation(tester).recenterRevision, 1);
       await tapNavigationAction(tester, 'Emergency assistance');
       expect(find.byType(EmergencyScreen), findsOneWidget);
@@ -471,24 +475,8 @@ void main() {
         Theme.of(tester.element(find.byType(NavigationScreen))).brightness,
         brightness,
       );
-      final pageScroll = find
-          .descendant(
-            of: find.byType(NavigationScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      await tester.scrollUntilVisible(
-        find.text('Preview route'),
-        300,
-        scrollable: pageScroll,
-      );
-      await tapVisible(tester, find.text('Preview route'));
-      await tester.scrollUntilVisible(
-        find.text('Emergency assistance'),
-        300,
-        scrollable: pageScroll,
-      );
-      await tapVisible(tester, find.text('Emergency assistance'));
+      await tapNavigationFinder(tester, find.text('Preview route'));
+      await tapNavigationFinder(tester, find.text('Emergency assistance'));
       expect(tester.takeException(), isNull);
     });
   }

@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -143,9 +145,15 @@ void main() {
           await tester.pumpWidget(
             RepaintBoundary(
               key: boundary,
-              child: GFleetApp(connectivityService: connectivity),
+              child: GFleetApp(
+                profileRepository: const CompletedCustomerProfiles(),
+                connectivityService: connectivity,
+              ),
             ),
           );
+          await tester.pumpAndSettle();
+          // A completed returning profile now opens Home automatically.
+          await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
           await capture('entry');
           connectivity.events.add(NetworkInterfaceState.unknown);

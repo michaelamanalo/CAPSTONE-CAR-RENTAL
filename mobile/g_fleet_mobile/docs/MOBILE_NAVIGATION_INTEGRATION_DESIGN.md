@@ -1,3 +1,11 @@
+> Current implementation update (December 2026): the prior illustrative map below
+> has been replaced by real OpenStreetMap tiles using flutter_map 8.4.0. Map entry
+> automatically requests one foreground snapshot. Fresh phone coordinates drive
+> the camera/marker; fallback is a labeled world view. OSM sees viewed tile area/IP;
+> default HTTP caching retains tile images, not GPS history. Providers close on
+> background and detach under SOS. No geographic fictional route is drawn.
+> Google Maps/search/driving guidance discussion below remains future design,
+> not configuration required for current OSM display. See TASK_SOS_OSM_REPORT.md.
 # Mobile navigation integration design
 
 Task 018 prepares a local customer interface. It does not provide actual maps,

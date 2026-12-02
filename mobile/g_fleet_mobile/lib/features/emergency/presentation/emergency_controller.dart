@@ -62,19 +62,19 @@ final class EmergencyController extends ChangeNotifier {
       active ? List.unmodifiable([..._manual, ..._seeded]) : const [];
 
   void setDescription(String value) {
-    if (!active || busy || description == value) return;
+    if (!active || busy || saveTimedOut || description == value) return;
     description = value;
     _edited();
   }
 
   void setCategory(AssistanceCategory value) {
-    if (!active || busy || category == value) return;
+    if (!active || busy || saveTimedOut || category == value) return;
     category = value;
     _edited();
   }
 
   void associateBooking(String? value) {
-    if (!active || busy) return;
+    if (!active || busy || saveTimedOut) return;
     final next = value != null && bookingExists(value) ? value : null;
     if (bookingReference == next) return;
     bookingReference = next;
@@ -83,6 +83,7 @@ final class EmergencyController extends ChangeNotifier {
 
   void _edited() {
     current = null;
+    saveTimedOut = false;
     state = LocalEmergencyState.draft;
     notifyListeners();
   }
@@ -101,6 +102,8 @@ final class EmergencyController extends ChangeNotifier {
 
   Future<bool> prepareLocation() async {
     if (!active || busy) return false;
+    // An uncertain timed-out save must retry exactly the reviewed snapshot.
+    if (saveTimedOut && current != null) return true;
     final revision = ++_locationRevision;
     state = LocalEmergencyState.preparingLocation;
     notifyListeners();
@@ -149,23 +152,24 @@ final class EmergencyController extends ChangeNotifier {
   Future<void> save() async {
     if (!available || busy || state == LocalEmergencyState.savedLocally) return;
     // Re-resolve local association immediately before saving, including retries.
-    current = EmergencyRequest(
-      id: current?.id ?? 'LOCAL-SOS-${++_nextId}',
-      customerReference: customerReference,
-      category: category,
-      createdAt: current?.createdAt ?? _clock(),
-      state: LocalEmergencyState.draft,
-      bookingReference: validatedBooking,
-      description: description,
-      location:
-          location.status == PhoneLocationStatus.available &&
-              location.fix?.isValid == true
-          ? location.fix
-          : null,
-    );
+    current = saveTimedOut && current != null
+        ? current!.withState(LocalEmergencyState.draft)
+        : EmergencyRequest(
+            id: current?.id ?? 'LOCAL-SOS-${++_nextId}',
+            customerReference: customerReference,
+            category: category,
+            createdAt: current?.createdAt ?? _clock(),
+            state: LocalEmergencyState.draft,
+            bookingReference: validatedBooking,
+            description: description,
+            location:
+                location.status == PhoneLocationStatus.available &&
+                    location.fix?.isValid == true
+                ? location.fix
+                : null,
+          );
     final request = current!;
     state = LocalEmergencyState.savingLocally;
-    saveTimedOut = false;
     notifyListeners();
     try {
       await Future<void>.value();
@@ -182,9 +186,10 @@ final class EmergencyController extends ChangeNotifier {
       _manual.removeWhere((r) => r.id == saved.id);
       _manual.add(saved);
       state = LocalEmergencyState.savedLocally;
+      saveTimedOut = false;
     } catch (error) {
       if (!available) return;
-      saveTimedOut = error is TimeoutException;
+      saveTimedOut = saveTimedOut || error is TimeoutException;
       current = request.withState(LocalEmergencyState.localSaveFailed);
       state = LocalEmergencyState.localSaveFailed;
     } finally {

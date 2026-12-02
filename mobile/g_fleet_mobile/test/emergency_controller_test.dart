@@ -46,6 +46,19 @@ class FailingEmergencyRepository implements EmergencyRepository {
 }
 
 final testNow = DateTime(2026, 11, 27, 12);
+
+class UncertainEmergencyRepository implements EmergencyRepository {
+  final pending = Completer<EmergencyRequest>();
+  final requests = <EmergencyRequest>[];
+  @override
+  Future<EmergencyRequest> save(EmergencyRequest request) {
+    requests.add(request);
+    if (requests.length == 1) return pending.future;
+    if (requests.length == 2) return Future.error(StateError('Retry failed'));
+    return pending.future;
+  }
+}
+
 PhoneLocationFix fix({double latitude = 10, DateTime? at}) => PhoneLocationFix(
   latitude: latitude,
   longitude: 20,
@@ -70,6 +83,43 @@ EmergencyController controller({
 );
 
 void main() {
+  testWidgets(
+    'timeout followed by ordinary error retains frozen payload and deduplicates late save',
+    (tester) async {
+      final repository = UncertainEmergencyRepository();
+      final gps = FakeLocation()
+        ..result = PhoneLocationResult(
+          PhoneLocationStatus.available,
+          fix: fix(),
+        );
+      final c = controller(repository: repository, service: gps);
+      addTearDown(c.dispose);
+      c.setDescription('Original incident');
+      await c.prepareLocation();
+      final first = c.save();
+      await tester.pump(const Duration(seconds: 16));
+      await first;
+      expect(c.saveTimedOut, isTrue);
+      await c.save();
+      expect(c.saveTimedOut, isTrue);
+      c.setDescription('Changed after uncertain write');
+      c.setCategory(AssistanceCategory.accident);
+      await c.prepareLocation();
+      expect(gps.calls, 1);
+      expect(c.description, 'Original incident');
+      repository.pending.complete(
+        repository.requests.first.withState(LocalEmergencyState.savedLocally),
+      );
+      await c.save();
+      expect(c.requests, hasLength(1));
+      expect(c.requests.single.description, 'Original incident');
+      expect(c.requests.single.location, same(gps.result.fix));
+      expect(repository.requests.map((r) => r.id).toSet(), hasLength(1));
+      expect(repository.requests.map((r) => r.description).toSet(), {
+        'Original incident',
+      });
+    },
+  );
   testWidgets('obsolete location timeout cannot cancel a newer request', (
     tester,
   ) async {

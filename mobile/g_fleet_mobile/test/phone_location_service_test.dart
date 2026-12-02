@@ -84,6 +84,37 @@ Position position({double latitude = 14, DateTime? capturedAt}) => Position(
 );
 
 void main() {
+  test('fresh foreground snapshot is reused without retimestamping after permission recheck', () async {
+    final platform = PlatformLocation();
+    GeolocatorPlatform.instance = platform;
+    final captured = DateTime.utc(2026, 12, 2, 9);
+    final service = GeolocatorPhoneLocationService(
+      clock: () => captured.add(const Duration(seconds: 30)),
+    );
+    final first = service.requestCurrentLocation();
+    await flush();
+    platform.positions.add(position(capturedAt: captured));
+    final result = await first;
+    final reused = await service.requestCurrentLocation();
+    expect(reused.fix, same(result.fix));
+    expect(reused.fix!.capturedAt, captured);
+    expect(platform.acquisitions, 1);
+    platform.accuracy = LocationAccuracyStatus.reduced;
+    final downgraded = service.requestCurrentLocation();
+    await flush();
+    platform.positions.add(position(latitude: 15, capturedAt: captured));
+    final reduced = await downgraded;
+    expect(reduced.fix!.approximate, isTrue);
+    expect(reduced.fix!.latitude, 15);
+    expect(reduced.fix, isNot(same(result.fix)));
+    expect(platform.acquisitions, 2);
+    platform.permission = LocationPermission.deniedForever;
+    expect(
+      (await service.requestCurrentLocation()).status,
+      PhoneLocationStatus.permissionPermanentlyDenied,
+    );
+    expect(platform.acquisitions, 2);
+  });
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late PlatformLocation platform;
   late GeolocatorPlatform original;

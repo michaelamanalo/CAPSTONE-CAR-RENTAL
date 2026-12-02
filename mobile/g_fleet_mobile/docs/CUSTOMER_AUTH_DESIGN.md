@@ -2,6 +2,8 @@
 
 Task 011 prototype and proposed production architecture. Production rollout
 requires backend and client approval.
+Task 022.3 supersedes the visit-only entry and Profile descriptions below; see
+CUSTOMER_REGISTRATION_DESIGN.md for the current passwordless registration gate.
 
 ## Local preview
 
@@ -101,3 +103,15 @@ privilege by itself. No production booking/GPS request is connected.
 A retry after definite rejection can attempt signup again. An ambiguous timeout
 or connection loss records possible account creation and permits restoration
 only, including after app restart. Recovery has no automatic replacement flow.
+
+## Task022.3 superseding registration contract
+The earlier visit-only/no-contact local preview description is historical.
+Passwordless profile registration now has a separate owner-scoped repository and
+entry guard: name/email/normalized PH mobile, with no customer password/role/OTP.
+Local prototype identity/profile persistence is separate from SDK credentials and
+never establishes a verified backend identity. Existing anonymous session/history
+recovery protections remain unchanged; missing profiles never justify new signup.
+See CUSTOMER_REGISTRATION_DESIGN.md and TASK_022_3_REPORT.md for implemented entry,
+local storage/privacy, actual tests and the unavailable production profile path.
+Unverified contacts do not recover a lost anonymous identity. No live signup or
+public.USERS insert/RPC/RLS changes are authorized by this task.

@@ -1,3 +1,5 @@
+import 'customer_profile_test_support.dart';
+
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -38,7 +40,12 @@ void main() {
   ) async {
     final source = FakeConnectivity();
     addTearDown(source.events.close);
-    await tester.pumpWidget(GFleetApp(connectivityService: source));
+    await tester.pumpWidget(
+      GFleetApp(
+        profileRepository: const CompletedCustomerProfiles(),
+        connectivityService: source,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Connectivity unknown'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

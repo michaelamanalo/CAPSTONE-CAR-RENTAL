@@ -34,3 +34,20 @@ records to another identity. Do not delete users as a routine rollback.
 Future bookings require server-authoritative pricing, overlaps, status rules and
 idempotency. Proposed GPS APIs must authorize per-vehicle access independently.
 No production schema or policy change is justified until the exports are reviewed.
+
+## Task022.3 — public.USERS profile contract required
+The supplied target fields are user_id,name,email,phone_number,role,created_at,
+is_active,updated_at,auth_user_id. This is compatibility preparation, not verified
+DDL or permission evidence. No new table is proposed and no executable SQL/RPC
+name is supplied. Confirm existing staff/admin records and auth linking first.
+Require server-derived auth.uid(), server-generated distinct business UUID and
+timestamps, fixed customer role, controlled active state, unique auth_user_id,
+idempotent create/owner lookup and customer-only ownership restrictions. Client
+contact payloads/IDs/roles are never authorization. Define duplicate/lost-response,
+incomplete/inactive/error semantics and response validation. Preserve anonymous
+SDK sessions instead of creating a new identity when profile lookup fails.
+Contacts are unverified PII; no email/phone recovery is implied. Approve secure
+storage/retention, abuse limits and optional verified recovery separately.
+See CUSTOMER_REGISTRATION_DESIGN.md; current implementation uses local/fake
+storage and an unavailable backend adapter only. No live accounts/records,
+Supabase configuration, staff auth or RLS was changed.

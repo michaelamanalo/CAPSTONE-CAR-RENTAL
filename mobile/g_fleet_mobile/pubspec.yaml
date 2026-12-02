@@ -35,6 +35,9 @@ dependencies:
   shared_preferences: ^2.5.6
   geolocator: 14.1.2
   connectivity_plus: 7.3.1
+  flutter_map: 8.4.0
+  latlong2: 0.9.1
+  url_launcher: 6.3.3
 
 dev_dependencies:
   flutter_test:

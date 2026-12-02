@@ -15,6 +15,7 @@ final class GeolocatorPhoneLocationService implements PhoneLocationService {
   _LocationRequest? _pending;
   Future<void> _stopping = Future<void>.value();
   bool _permissionRequested = false;
+  PhoneLocationFix? _latest;
 
   @override
   Future<PhoneLocationResult> requestCurrentLocation() {
@@ -52,6 +53,7 @@ final class GeolocatorPhoneLocationService implements PhoneLocationService {
       final enabled = await Geolocator.isLocationServiceEnabled();
       if (!_current(request)) return;
       if (!enabled) {
+        _latest = null;
         await _finish(
           request,
           const PhoneLocationResult(PhoneLocationStatus.servicesDisabled),
@@ -67,6 +69,7 @@ final class GeolocatorPhoneLocationService implements PhoneLocationService {
       }
       if (permission != LocationPermission.whileInUse &&
           permission != LocationPermission.always) {
+        _latest = null;
         await _finish(
           request,
           PhoneLocationResult(
@@ -79,6 +82,18 @@ final class GeolocatorPhoneLocationService implements PhoneLocationService {
       }
       final accuracy = await Geolocator.getLocationAccuracy();
       if (!_current(request)) return;
+      // Reuse only this visit's recent phone fix after checking service and
+      // permission again. Preserve the native timestamp and accuracy exactly.
+      final latest = _latest;
+      if (latest != null &&
+          !latest.isStale(_clock()) &&
+          latest.approximate == (accuracy == LocationAccuracyStatus.reduced)) {
+        await _finish(
+          request,
+          PhoneLocationResult(PhoneLocationStatus.available, fix: latest),
+        );
+        return;
+      }
       request.timer = Timer(timeout, () {
         unawaited(
           _finish(
@@ -154,6 +169,10 @@ final class GeolocatorPhoneLocationService implements PhoneLocationService {
     PhoneLocationResult result,
   ) async {
     if (!identical(_pending, request)) return;
+    if (result.status == PhoneLocationStatus.available &&
+        result.fix?.source == LocationSource.phone) {
+      _latest = result.fix;
+    }
     _pending = null;
     request.timer?.cancel();
     final subscription = request.subscription;

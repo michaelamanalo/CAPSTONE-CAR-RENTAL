@@ -11,7 +11,7 @@ import '../../emergency/presentation/emergency_screen.dart';
 import '../data/navigation_repository.dart';
 import '../domain/navigation_models.dart';
 import 'navigation_controller.dart';
-import 'widgets/illustrative_map.dart';
+import 'widgets/current_phone_map.dart';
 
 final class NavigationRouteArguments {
   const NavigationRouteArguments(
@@ -38,11 +38,17 @@ class _NavigationScreenState extends State<NavigationScreen>
   late final TextEditingController _input;
   NavigationController get controller => widget.arguments.controller;
   bool _openingEmergency = false;
+  bool _foreground = true;
   @override
   void initState() {
     super.initState();
     _input = TextEditingController(text: controller.input);
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _foreground && ModalRoute.of(context)?.isCurrent == true) {
+        controller.prepareLocation();
+      }
+    });
   }
 
   @override
@@ -51,8 +57,9 @@ class _NavigationScreenState extends State<NavigationScreen>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       controller.cancelLocation();
-    } else if (mounted) {
-      setState(() {});
+      if (mounted) setState(() => _foreground = false);
+    } else if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _foreground = true);
     }
   }
 
@@ -66,8 +73,11 @@ class _NavigationScreenState extends State<NavigationScreen>
 
   Future<void> _emergency() async {
     if (_openingEmergency || !controller.active) return;
-    _openingEmergency = true;
+    setState(() => _openingEmergency = true);
     controller.cancelLocation();
+    // Remove the tile layer and close its client before showing SOS above it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !controller.active) return;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       await Navigator.of(context).pushNamed(
@@ -120,36 +130,32 @@ class _NavigationScreenState extends State<NavigationScreen>
                 padding: const EdgeInsets.all(16),
                 children: [
                   const ServiceAvailabilityNotice(
-                    availability: ServiceAvailability.notConfigured,
-                    message: 'Live map services are not configured. No real routes or turn-by-turn navigation are available.',
+                    availability: ServiceAvailability.localPrototype,
+                    message: 'OpenStreetMap shows a geographic map and a foreground phone snapshot. Destination search and driving routes are not configured.',
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Illustrative map — not geographic',
+                    'OpenStreetMap',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  IllustrativeMap(
-                    showLocation: controller.hasFreshLocation,
-                    showDestination: controller.destination != null,
-                    showRoute:
-                        controller.routeState ==
-                            NavigationRouteState.developmentPreview &&
-                        controller.developmentActive,
+                  CurrentPhoneMap(
+                    controller: controller,
+                    active: _foreground && !_openingEmergency,
                   ),
                   const Text(
-                    'Phone coordinates are displayed as text only; this illustration does not represent them.',
+                    'Visible map tiles are requested from OpenStreetMap. This exposes your IP and the viewed area; tiles may be cached on this device. No background tracking or SOS transmission.',
                   ),
                   TextButton.icon(
-                    onPressed: controller.recenter,
+                    onPressed: () {
+                      controller.recenter();
+                      if (!controller.hasFreshLocation &&
+                          !controller.locating) {
+                        controller.prepareLocation();
+                      }
+                    },
                     icon: const Icon(Icons.center_focus_strong),
-                    label: const Text('Recenter illustration'),
+                    label: const Text('Recenter map'),
                   ),
-                  if (controller.recenterRevision > 0)
-                    Text(
-                      controller.hasFreshLocation
-                          ? 'Illustration centered; location remains textual.'
-                          : 'Illustration centered; no current location available.',
-                    ),
                   if (controller.locating) const Text('Waiting for location…'),
                   LocationPreview(result: controller.location),
                   LocationActions(
@@ -213,7 +219,7 @@ class _NavigationScreenState extends State<NavigationScreen>
                     Text(controller.route!.distanceLabel),
                     Text(controller.route!.durationLabel),
                     const Text(
-                      'Simulated route line only. Navigation is not active.',
+                      'Fictional example only; no route line is drawn on this geographic map.',
                     ),
                   ],
                   const Text(

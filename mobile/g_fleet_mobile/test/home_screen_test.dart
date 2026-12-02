@@ -1,9 +1,15 @@
+import 'customer_profile_test_support.dart';
+import 'map_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
 
 Future<void> openHome(WidgetTester tester) async {
-  await tester.pumpWidget(const GFleetApp());
+  await pumpMapWidget(
+    tester,
+    const GFleetApp(profileRepository: CompletedCustomerProfiles()),
+  );
   await tester.ensureVisible(find.text('Continue'));
   await tester.tap(find.text('Continue'));
   await tester.pumpAndSettle();

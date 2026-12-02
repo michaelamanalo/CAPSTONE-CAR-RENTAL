@@ -1,3 +1,6 @@
+import 'customer_profile_test_support.dart';
+
+import 'package:g_fleet_mobile/features/profile/customer_profile_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/app/app.dart';
@@ -11,34 +14,50 @@ import 'booking_form_test.dart' show tapVisible;
 import 'customer_auth_test.dart' show DelayedInitialization;
 
 void main() {
-  testWidgets('Startup timeout ends loading and permits local browsing', (
-    tester,
-  ) async {
-    final repo = DelayedInitialization();
-    await tester.pumpWidget(GFleetApp(authRepository: repo));
-    await tester.pump();
-    expect(find.text('Preparing customer access…'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 21));
-    await tester.pump();
-    expect(find.textContaining('Connection unavailable'), findsOneWidget);
-    await tapVisible(tester, find.text('Continue'));
-    expect(find.text('Find your next ride'), findsOneWidget);
-    repo.ready.complete();
-    await tester.pumpAndSettle();
-  });
+  testWidgets(
+    'Startup timeout stays gated until the existing auth attempt resolves',
+    (tester) async {
+      final repo = DelayedInitialization();
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Preparing customer access…'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 21));
+      await tester.pump();
+      expect(find.textContaining('Connection unavailable'), findsOneWidget);
+      await enterCustomerHome(tester);
+      expect(find.text('Find your next ride'), findsNothing);
+      repo.ready.complete();
+      await tester.pumpAndSettle();
+    },
+  );
   testWidgets(
     'Authenticated Profile displays identity and identity change clears all local routes',
     (tester) async {
       final repo = MockCustomerAuthRepository(
         identity: const CustomerIdentity('provider-a', isBackend: true),
       );
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       final store = currentStore(tester);
       store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Profile');
-      expect(find.text('Authentication user ID: provider-a'), findsOneWidget);
+      expect(
+        CustomerProfileScope.maybeOf(
+          tester.element(find.byType(Scaffold).first),
+        )?.profile?.authUserId,
+        'provider-a',
+      );
       expect(find.byType(TextFormField), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -52,17 +71,27 @@ void main() {
       repo.emitNetworkFailure();
       await tester.pumpAndSettle();
       expect(store.bookings.length, 1);
-      expect(find.text('Customer Profile'), findsOneWidget);
+      expect(find.text('Customer Profile'), findsNothing);
       await tapVisible(tester, find.text('Retry customer access'));
       expect(store.bookings.length, 1);
-      expect(find.text('Authentication user ID: provider-a'), findsOneWidget);
+      expect(
+        CustomerProfileScope.maybeOf(
+          tester.element(find.byType(Scaffold).first),
+        )?.profile?.authUserId,
+        'provider-a',
+      );
       repo.emit(const CustomerIdentity('provider-b', isBackend: true));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to G-FLEET'), findsOneWidget);
+      expect(find.text('Find your next ride'), findsOneWidget);
       expect(store.bookings, isEmpty);
-      await tapVisible(tester, find.text('Continue'));
+      await enterCustomerHome(tester);
       await chooseTab(tester, 'Profile');
-      expect(find.text('Authentication user ID: provider-b'), findsOneWidget);
+      expect(
+        CustomerProfileScope.maybeOf(
+          tester.element(find.byType(Scaffold).first),
+        )?.profile?.authUserId,
+        'provider-b',
+      );
       expect(find.textContaining('provider-a'), findsNothing);
       repo.emit(null);
       await tester.pumpAndSettle();
@@ -74,21 +103,26 @@ void main() {
     },
   );
   testWidgets(
-    'Auth failure allows explicit local browsing and controlled retry',
+    'Auth failure remains gated and controlled retry restores the same profile',
     (tester) async {
       final repo = MockCustomerAuthRepository(
         failure: const CustomerAuthFailure(
           CustomerAuthStatus.networkUnavailable,
         ),
       );
-      await tester.pumpWidget(GFleetApp(authRepository: repo));
+      await tester.pumpWidget(
+        GFleetApp(
+          profileRepository: const CompletedCustomerProfiles(),
+          authRepository: repo,
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('Connection unavailable'), findsOneWidget);
       repo.failure = null;
       await tapVisible(tester, find.text('Retry customer access'));
       expect(repo.establishCalls, 1);
-      expect(find.textContaining('No backend authentication'), findsOneWidget);
-      await tapVisible(tester, find.text('Continue'));
+      expect(find.text('Find your next ride'), findsOneWidget);
+      await enterCustomerHome(tester);
       await chooseTab(tester, 'Profile');
       expect(find.text('Local preview session'), findsOneWidget);
       await tester.binding.handlePopRoute();

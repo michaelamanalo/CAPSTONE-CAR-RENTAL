@@ -222,7 +222,7 @@ void main() {
   );
 
   testWidgets(
-    'Profile toggle restores previous tab, Map and SOS keep it and never request location or submit',
+    'Profile toggle restores previous tab; Map auto captures and SOS does not submit',
     (tester) async {
       final location = LocationFake();
       await mountHome(tester, location);
@@ -245,7 +245,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NavigationScreen), findsOneWidget);
       expect(find.byType(EmergencyScreen), findsNothing);
-      expect(location.calls, 0);
+      expect(location.calls, 1);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(
@@ -261,7 +261,7 @@ void main() {
             .requests,
         isEmpty,
       );
-      expect(location.calls, 0);
+      expect(location.calls, 1);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(

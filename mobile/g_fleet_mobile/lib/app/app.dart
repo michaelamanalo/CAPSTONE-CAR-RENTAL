@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../features/profile/customer_profile_controller.dart';
+import '../features/profile/customer_profile_repository.dart';
+
 import '../core/connectivity/connectivity_controller.dart';
 import '../core/connectivity/connectivity_indicator.dart';
 import '../core/connectivity/connectivity_service.dart';
@@ -14,9 +17,15 @@ import '../features/auth/customer_auth_scope.dart';
 import '../features/auth/data/supabase_customer_auth_repository.dart';
 
 class GFleetApp extends StatefulWidget {
-  const GFleetApp({super.key, this.authRepository, this.connectivityService});
+  const GFleetApp({
+    super.key,
+    this.authRepository,
+    this.connectivityService,
+    this.profileRepository,
+  });
   final CustomerAuthRepository? authRepository;
   final ConnectivityService? connectivityService;
+  final CustomerProfileRepository? profileRepository;
 
   @override
   State<GFleetApp> createState() => _GFleetAppState();
@@ -25,6 +34,7 @@ class GFleetApp extends StatefulWidget {
 class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   final _bookings = BookingStore();
   late final CustomerAuthController _auth;
+  late final CustomerProfileController _profile;
   late final ConnectivityController _connectivity;
   ({String userId, bool isBackend})? _lastOwner;
   int _navigationEpoch = 0;
@@ -44,6 +54,10 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
       widget.authRepository ??
           const SupabaseAuthConfiguration.environment().createRepository(),
     );
+    _profile = CustomerProfileController(
+      widget.profileRepository ?? LocalCustomerProfileRepository(),
+    );
+    _profile.addListener(_onProfileChanged);
     _auth.addListener(_onAuthChanged);
     _auth.start();
   }
@@ -63,7 +77,12 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
       _bookings.endVisit(notify: false);
       _navigationEpoch++;
     }
+    _profile.syncAuth(_auth);
     setState(() {});
+  }
+
+  void _onProfileChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -72,6 +91,8 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
     _connectivity.dispose();
     _auth.removeListener(_onAuthChanged);
     _auth.dispose();
+    _profile.removeListener(_onProfileChanged);
+    _profile.dispose();
     _bookings.dispose();
     super.dispose();
   }
@@ -80,19 +101,22 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return CustomerAuthScope(
       controller: _auth,
-      child: BookingScope(
-        store: _bookings,
-        child: MaterialApp(
-          key: ValueKey(_navigationEpoch),
-          title: 'G-FLEET',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.system,
-          initialRoute: AppRouter.landing,
-          routes: AppRouter.routes,
-          builder: (context, child) =>
-              ConnectivityIndicator(controller: _connectivity, child: child!),
+      child: CustomerProfileScope(
+        controller: _profile,
+        child: BookingScope(
+          store: _bookings,
+          child: MaterialApp(
+            key: ValueKey(_navigationEpoch),
+            title: 'G-FLEET',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.system,
+            initialRoute: AppRouter.landing,
+            routes: AppRouter.routes,
+            builder: (context, child) =>
+                ConnectivityIndicator(controller: _connectivity, child: child!),
+          ),
         ),
       ),
     );

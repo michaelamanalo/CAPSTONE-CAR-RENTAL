@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/service_availability_notice.dart';
-
 import '../../../core/location/location_preview.dart';
 import '../../../core/location/location_actions.dart';
 import '../domain/emergency_request.dart';
@@ -41,7 +40,11 @@ class EmergencyScreen extends StatefulWidget {
 class _EmergencyScreenState extends State<EmergencyScreen>
     with WidgetsBindingObserver {
   late final TextEditingController _description;
+  bool _started = false;
+  bool _selected = false;
   bool _reviewing = false;
+  int _flowRevision = 0;
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +52,8 @@ class _EmergencyScreenState extends State<EmergencyScreen>
       widget.controller.associateBooking(widget.bookingReference);
     }
     _description = TextEditingController(text: widget.controller.description);
+    _started = widget.controller.current != null;
+    _selected = _started;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -57,6 +62,7 @@ class _EmergencyScreenState extends State<EmergencyScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      _flowRevision++;
       widget.controller.cancelLocation();
     } else if (state == AppLifecycleState.resumed && mounted) {
       setState(() {});
@@ -65,34 +71,63 @@ class _EmergencyScreenState extends State<EmergencyScreen>
 
   @override
   void dispose() {
+    _flowRevision++;
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.cancelLocation(notify: false);
     _description.dispose();
     super.dispose();
   }
 
+  bool _valid(int revision) =>
+      mounted && revision == _flowRevision && widget.controller.available;
+
+  Future<void> _start() async {
+    final c = widget.controller;
+    if (_reviewing || c.busy || !c.available) return;
+    final revision = ++_flowRevision;
+    _reviewing = true;
+    try {
+      final prepared = await c.prepareLocation();
+      if (!prepared ||
+          !mounted ||
+          !_valid(revision) ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      setState(() {
+        _started = true;
+        _selected = false;
+      });
+    } finally {
+      _reviewing = false;
+    }
+  }
+
   Future<void> _review() async {
     final c = widget.controller;
-    if (_reviewing || !c.available || c.busy) return;
+    if (_reviewing || !c.available || c.busy || !_selected) return;
+    final revision = _flowRevision;
     _reviewing = true;
     FocusScope.of(context).unfocus();
     try {
-      final prepared = await c.prepareLocation();
-      if (!prepared || !mounted || !c.available) return;
       bool answered = false;
-      void answer(BuildContext dialogContext, bool value) {
-        if (answered) return;
-        answered = true;
-        Navigator.pop(dialogContext, value);
-      }
-
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: const Text('Confirm local assistance request'),
-          content: SingleChildScrollView(
-            child: Column(
+        builder: (dialogContext) {
+          void answer(bool value) {
+            if (answered ||
+                !dialogContext.mounted ||
+                ModalRoute.of(dialogContext)?.isCurrent != true) {
+              return;
+            }
+            answered = true;
+            Navigator.pop(dialogContext, value && _valid(revision));
+          }
+
+          return AlertDialog(
+            scrollable: true,
+            title: const Text('Confirm emergency assistance'),
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -104,20 +139,25 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                 const Text(localEmergencyNotice),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => answer(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => answer(context, true),
-              child: const Text('Save locally'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => answer(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => answer(true),
+                child: const Text('Save locally'),
+              ),
+            ],
+          );
+        },
       );
-      if (confirmed == true && mounted) await c.save();
+      if (confirmed == true &&
+          mounted &&
+          _valid(revision) &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        await c.save();
+      }
     } finally {
       _reviewing = false;
     }
@@ -128,6 +168,7 @@ class _EmergencyScreenState extends State<EmergencyScreen>
     listenable: widget.controller,
     builder: (context, _) {
       final c = widget.controller;
+      final frozenRetry = c.saveTimedOut && c.current != null;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Emergency assistance'),
@@ -149,7 +190,6 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 16,
                   children: [
-                    const Icon(Icons.sos, size: 48),
                     const ServiceAvailabilityNotice(
                       availability: ServiceAvailability.localPrototype,
                       message: localEmergencyNotice,
@@ -159,62 +199,100 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                         availability: ServiceAvailability.notConfigured,
                         message: unavailableEmergencyNotice,
                       ),
-                    const Text(
-                      'Provisional assistance categories for this demonstration.',
-                    ),
-                    DropdownButtonFormField<AssistanceCategory>(
-                      initialValue: c.category,
-                      isExpanded: true,
-                      itemHeight: null,
-                      isDense: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Assistance category',
+                    if (!_started) ...[
+                      Text(
+                        'Request emergency assistance',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                        textAlign: TextAlign.center,
                       ),
-                      items: AssistanceCategory.values
-                          .map(
-                            (value) => DropdownMenuItem(
-                              value: value,
-                              child: Text(value.label),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: c.busy
-                          ? null
-                          : (value) {
-                              if (value != null) c.setCategory(value);
-                            },
-                    ),
-                    TextField(
-                      key: const Key('emergency-description'),
-                      controller: _description,
-                      enabled: !c.busy,
-                      minLines: 2,
-                      maxLines: 5,
-                      onChanged: c.setDescription,
-                      decoration: const InputDecoration(
-                        labelText: 'Incident description (optional)',
-                        border: OutlineInputBorder(),
+                      FilledButton(
+                        key: const Key('sos-start'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.red.shade800,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(144),
+                        ),
+                        onPressed: !c.available || c.busy ? null : _start,
+                        child: const Text(
+                          'SOS',
+                          style: TextStyle(
+                            fontSize: 40,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                    ),
-                    Text(
-                      c.validatedBooking == null
-                          ? 'General assistance. No local booking associated.'
-                          : 'Local mock booking: ${c.validatedBooking}. Not proof of an active rental.',
-                    ),
-                    LocationPreview(result: c.location),
-                    LocationActions(
-                      service: c.locationService,
-                      result: c.location,
-                      busy: c.busy || !c.active,
-                      onRequest: c.prepareLocation,
-                    ),
+                      const Text(
+                        'Tap SOS to attempt one foreground phone location snapshot, then choose what happened. Location is optional.',
+                      ),
+                    ] else if (c.state != LocalEmergencyState.savedLocally) ...[
+                      Text(
+                        'What happened?',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      if (!frozenRetry)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final category
+                                in AssistanceCategory.values.where(
+                                  (v) => v != AssistanceCategory.roadside,
+                                ))
+                              ChoiceChip(
+                                label: Text(category.label),
+                                selected: _selected && c.category == category,
+                                onSelected: c.busy
+                                    ? null
+                                    : (_) {
+                                        c.setCategory(category);
+                                        setState(() => _selected = true);
+                                      },
+                              ),
+                          ],
+                        )
+                      else
+                        Text(c.category.label),
+                      if (_selected)
+                        TextField(
+                          key: const Key('emergency-description'),
+                          controller: _description,
+                          enabled: !c.busy && !frozenRetry,
+                          minLines: 2,
+                          maxLines: 5,
+                          onChanged: c.setDescription,
+                          decoration: const InputDecoration(
+                            labelText: 'Incident description (optional)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      LocationPreview(result: c.location),
+                      if (!frozenRetry)
+                        LocationActions(
+                          service: c.locationService,
+                          result: c.location,
+                          busy: c.busy || !c.active,
+                          onRequest: c.prepareLocation,
+                        ),
+                      if (frozenRetry)
+                        const Text(
+                          'The previous save timed out. Retry the same snapshot to avoid duplicates, or start a new request.',
+                        ),
+                      FilledButton(
+                        onPressed: !c.available || c.busy || !_selected
+                            ? null
+                            : _review,
+                        child: Text(
+                          c.state == LocalEmergencyState.localSaveFailed
+                              ? 'Review and retry local save'
+                              : 'Review request',
+                        ),
+                      ),
+                    ],
+                    if (c.validatedBooking != null)
+                      Text(
+                        'Local mock booking: ${c.validatedBooking}. Not proof of an active rental.',
+                      ),
                     if (c.busy) const LinearProgressIndicator(),
-                    if (c.saveTimedOut &&
-                        c.state == LocalEmergencyState.localSaveFailed)
-                      const ServiceAvailabilityNotice(
-                        availability: ServiceAvailability.timedOut,
-                        message: 'Local save timed out. Your preparation is retained; review and retry when ready.',
-                      ),
                     Semantics(
                       container: true,
                       liveRegion: true,
@@ -231,27 +309,20 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                     ),
                     if (c.current != null)
                       Text('Local reference: ${c.current!.id}'),
-                    FilledButton.icon(
-                      onPressed:
-                          !c.available ||
-                              c.busy ||
-                              c.state == LocalEmergencyState.savedLocally
-                          ? null
-                          : _review,
-                      icon: const Icon(Icons.sos),
-                      label: Text(
-                        c.state == LocalEmergencyState.localSaveFailed
-                            ? 'Review and retry local save'
-                            : 'Review local assistance request',
-                      ),
-                    ),
-                    if (c.state == LocalEmergencyState.savedLocally)
+                    if (c.state == LocalEmergencyState.savedLocally ||
+                        frozenRetry)
                       OutlinedButton(
-                        onPressed: () {
-                          c.newRequest();
-                          _description.clear();
-                        },
-                        child: const Text('New local request'),
+                        onPressed: c.busy
+                            ? null
+                            : () {
+                                c.newRequest();
+                                _description.clear();
+                                setState(() {
+                                  _started = false;
+                                  _selected = false;
+                                });
+                              },
+                        child: const Text('New request'),
                       ),
                     if (c.developmentActive)
                       const Text(
