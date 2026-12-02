@@ -10,6 +10,7 @@ const BOOKING_RESPONSE_FIELDS = new Set(BOOKING_FIELDS.split(','));
 const ALERT_FIELDS = 'alert_id,booking_id,vehicle_id,alert_type,latitude,longitude,severity_g_force,status,timestamp,reported_by,acknowledged_by,acknowledged_at,resolved_at,description,resolution_notes,updated_at';
 const ALERT_RESPONSE_FIELDS = new Set(ALERT_FIELDS.split(','));
 const TELEMETRY_RESPONSE_FIELDS = new Set(['vehicle_id', 'latitude', 'longitude', 'speed', 'timestamp']);
+const { GeofenceSimulator } = require('./server/geofence/simulator.cjs');
 
 function decodeJwtRole(value) {
   const parts = String(value || '').split('.');
@@ -182,6 +183,10 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
   const supabaseConfig = resolveSupabaseConfig(env);
   const { supabaseUrl, apiKey } = supabaseConfig;
   const bookingEngineEnabled = String(env.BOOKING_ENGINE_ENABLED || '').toLowerCase() === 'true';
+  const geofenceSimulatorEnabled = String(env.GFLEET_GEOFENCE_SIMULATION_ENABLED || '').toLowerCase() === 'true'
+    && ['development', 'staging'].includes(String(env.GFLEET_ENV || '').toLowerCase())
+    && String(env.NODE_ENV || '').toLowerCase() !== 'production';
+  const geofenceSimulator = new GeofenceSimulator();
 
   function requireConfig() {
     if (!supabaseConfig.valid) {
@@ -322,15 +327,45 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
     const url = new URL(request.url, 'http://localhost');
     const actionMatch = /^\/api\/bookings\/([0-9a-f-]+)\/(approve|reject|cancel|pickup|return)$/.exec(url.pathname);
     const availabilityMatch = /^\/api\/vehicles\/([0-9a-f-]+)\/availability$/.exec(url.pathname);
+    const isGeofenceSimulator = url.pathname.startsWith('/api/geofence-simulator');
+    const isGeofenceSimulatorMethod = (url.pathname === '/api/geofence-simulator/state' && request.method === 'GET')
+      || (['/api/geofence-simulator/configure', '/api/geofence-simulator/step', '/api/geofence-simulator/reset'].includes(url.pathname) && request.method === 'POST');
     const isBookingMutation = (url.pathname === '/api/bookings' && request.method === 'POST')
       || (Boolean(actionMatch) && request.method === 'POST');
     const isBookingAvailability = Boolean(availabilityMatch) && request.method === 'GET';
-    if (request.method !== 'GET' && !isBookingMutation) {
+    if (request.method !== 'GET' && !isBookingMutation && !(isGeofenceSimulator && isGeofenceSimulatorMethod)) {
       const result = failure(new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
       json(response, result.status, result.body);
       return;
     }
     try {
+      if (isGeofenceSimulator) {
+        if (!geofenceSimulatorEnabled) throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+        if (!isGeofenceSimulatorMethod) throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
+        if (url.pathname === '/api/geofence-simulator/state') {
+          json(response, 200, success(geofenceSimulator.state(), { mode: 'DEMO', persisted: false }));
+          return;
+        }
+        if (url.pathname === '/api/geofence-simulator/reset') {
+          const payload = await geofenceSimulator.step('reset');
+          json(response, 200, success(payload, { mode: 'DEMO', persisted: false }));
+          return;
+        }
+        const body = await readJsonBody(request);
+        if (url.pathname === '/api/geofence-simulator/configure') {
+          if (Object.keys(body).some(key => !['vehicle', 'geofences'].includes(key))) throw new ApiError(400, 'INVALID_BODY', 'The request contains unsupported fields.');
+          let payload;
+          try { payload = geofenceSimulator.configure(body); } catch (error) { throw new ApiError(400, 'INVALID_GEOFENCE', error.message); }
+          json(response, 200, success(payload, { mode: 'DEMO', persisted: false }));
+          return;
+        }
+        if (Object.keys(body).some(key => !['action', 'vehicleId'].includes(key)) || typeof body.action !== 'string'
+          || (body.vehicleId !== undefined && typeof body.vehicleId !== 'string')) throw new ApiError(400, 'INVALID_BODY', 'The simulation action is invalid.');
+        let payload;
+        try { payload = await geofenceSimulator.step(body.action, body.vehicleId); } catch (error) { throw new ApiError(400, 'INVALID_SIMULATION_ACTION', error.message); }
+        json(response, 200, success(payload, { mode: 'DEMO', persisted: false }));
+        return;
+      }
       if (url.pathname === '/api/health') {
         json(response, 200, success({ status: 'ok' }));
         return;

@@ -6,8 +6,10 @@ import Alerts from './pages/Alerts';
 import Bookings from './pages/Bookings';
 import Dashboard from './pages/Dashboard';
 import Drivers from './pages/Drivers';
+import Geofences from './pages/Geofences';
 import Login from './pages/Login';
 import ManageFleets from './pages/ManageFleets';
+import Reports from './pages/Reports';
 import Staff from './pages/Staff';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
@@ -30,6 +32,8 @@ function AppContent() {
         <Route path="vehicles" element={<ManageFleets />} />
         <Route path="bookings" element={<Bookings />} />
         <Route path="drivers" element={<Drivers />} />
+        <Route path="geofences" element={<Geofences />} />
+        <Route path="reports" element={<Reports />} />
         <Route path="staff" element={<Staff />} />
         <Route path="notifications" element={<Alerts />} />
         <Route path="logs" element={<ActivityLogs />} />

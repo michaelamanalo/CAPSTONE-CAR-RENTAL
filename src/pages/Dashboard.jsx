@@ -1,294 +1,165 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useFleetSnapshot } from '../hooks/useFleetSnapshot';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
 import { isDemoMode } from '../services/demoMode';
 import { vehicleStatusMeta } from '../services/normalize';
+import FleetOpenStreetMap from '../components/maps/FleetOpenStreetMap';
 import './Dashboard.css';
 
-function markerPosition(vehicle, vehicles) {
-  const longitudes = vehicles.map((item) => item.lng);
-  const latitudes = vehicles.map((item) => item.lat);
-  const minLng = Math.min(...longitudes);
-  const maxLng = Math.max(...longitudes);
-  const minLat = Math.min(...latitudes);
-  const maxLat = Math.max(...latitudes);
-  const x = maxLng === minLng ? 50 : 14 + ((vehicle.lng - minLng) / (maxLng - minLng)) * 72;
-  const y = maxLat === minLat ? 50 : 14 + ((maxLat - vehicle.lat) / (maxLat - minLat)) * 72;
+const EMPTY_ROWS = [];
 
-  return { left: x + '%', top: y + '%' };
+function gpsTime(value) {
+  if (!value || !Number.isFinite(new Date(value).getTime())) return 'No GPS update';
+  return new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(value));
 }
 
-function markerTone(vehicle, alerts) {
-  if (alerts?.some((alert) => String(alert.vehicleId) === String(vehicle.id) && !alert.acknowledged)) {
-    return 'attention';
-  }
-
-  const status = String(vehicle.status || '').toLowerCase();
-  if (status === 'available') return 'available';
-  if (status === 'rented' || status === 'on-trip') return 'trip';
-  if (status.startsWith('maint')) return 'maintenance';
-  return 'offline';
+function Icon({ name }) {
+  const paths = {
+    car: <><path d="m3 14 2-6a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 6v5h-2v-2H5v2H3z"/><path d="M5 13h14M6.5 16h.01M17.5 16h.01"/></>,
+    pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
+    check: <path d="m5 12 4 4L19 6"/>,
+    trip: <path d="m8 5 11 7-11 7z"/>,
+    alert: <><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5m0 3h.01"/></>,
+    offline: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></>,
+    filter: <><path d="M4 5h16M7 12h10m-7 7h4"/></>,
+    info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>,
+    refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.5-3"/></>,
+    expand: <><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></>,
+    close: <path d="m6 6 12 12M18 6 6 18"/>,
+  };
+  return <svg className="dashboard-icon" viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>;
 }
 
-function formatGpsUpdate(value) {
-  if (!value) return 'No GPS update';
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return 'No GPS update';
-  return new Intl.DateTimeFormat('en-PH', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Manila',
-  }).format(date);
-}
-
-function vehicleLocation(vehicle) {
-  if (!Number.isFinite(vehicle.lat) || !Number.isFinite(vehicle.lng)) return 'No GPS coordinates';
-  return vehicle.lat.toFixed(5) + ', ' + vehicle.lng.toFixed(5);
-}
-
-function CarIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m3 14 2-6a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 6v5h-2v-2H5v2H3z" />
-      <path d="M5 13h14M6.5 16h.01M17.5 16h.01" />
-    </svg>
-  );
-}
-
-function SummaryCard({ label, value, tone, foot, to }) {
-  return (
-    <Link className={'dashboard-stat-card dashboard-stat-card--' + tone} to={to}>
-      <span className="dashboard-stat-label">{label}</span>
-      <strong className="dashboard-stat-value">{value}</strong>
-      <span className="dashboard-stat-foot">{foot}</span>
-    </Link>
-  );
+function Metric({ icon, label, value, tone, ratio, href }) {
+  return <Link to={href} className={`fleet-metric fleet-metric--${tone}`}>
+    <span className="fleet-metric-icon"><Icon name={icon}/></span>
+    <span className="fleet-metric-copy"><span>{label}</span><strong>{value}</strong></span>
+    {ratio !== undefined && <small className="fleet-metric-ratio">{ratio}</small>}
+  </Link>;
 }
 
 export default function Dashboard() {
-  const dashboard = useFleetSnapshot();
-  const [selectedVehicleId, setSelectedVehicleId] = useState(null);
-  const [zoom, setZoom] = useState(1);
-  const vehicles = dashboard.vehicles;
-  const trackedVehicles = vehicles.filter(
-    (vehicle) => Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng),
-  );
-  const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === String(selectedVehicleId))
-    || trackedVehicles[0]
-    || vehicles[0]
-    || null;
-  const onTripCount = vehicles.filter((vehicle) => vehicleStatusMeta(vehicle.status).tone === 'idle').length;
-  const availableCount = vehicles.filter((vehicle) => vehicleStatusMeta(vehicle.status).tone === 'active').length;
-  const bookingCount = dashboard.bookings
-    ? dashboard.bookings.filter((booking) => ['active', 'pending'].includes(String(booking.status).toLowerCase())).length
-    : '—';
-  const openAlertCount = dashboard.alerts
-    ? dashboard.alerts.filter((alert) => !alert.acknowledged).length
-    : '—';
-  const selectedVehicleBooking = dashboard.bookings
-    ?.filter((booking) => String(booking.vehicleId) === String(selectedVehicle?.id)
-      && ['active', 'pending'].includes(String(booking.status).toLowerCase()))
-    .sort((a, b) => (a.status === b.status ? new Date(a.start) - new Date(b.start) : a.status === 'active' ? -1 : 1))[0]
-    || null;
-  const today = new Intl.DateTimeFormat('en-PH', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'Asia/Manila',
-  }).format(new Date());
-  const statusMessage = isDemoMode
-    ? 'Local sample data'
-    : dashboard.status === 'loading'
-      ? 'Loading fleet data'
-      : dashboard.status === 'error'
-        ? 'Supabase unavailable'
-        : trackedVehicles.length
-          ? 'Fleet tracking active'
-          : 'Waiting for GPS data';
+  const snapshot = useOutletContext() || { status: 'loading', vehicles: [], bookings: null, alerts: null };
+  const [selectedId, setSelectedId] = useState(null);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [gpsOnly, setGpsOnly] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [vehicleListWidth, setVehicleListWidth] = useState(() => {
+    try {
+      const savedWidth = Number(window.localStorage.getItem('gfleet.vehicle-list-width'));
+      return savedWidth >= 260 && savedWidth <= 520 ? savedWidth : 330;
+    } catch {
+      return 330;
+    }
+  });
+  const resizeVehicleList = useCallback((width) => {
+    const nextWidth = Math.min(520, Math.max(260, width));
+    setVehicleListWidth(nextWidth);
+    try {
+      window.localStorage.setItem('gfleet.vehicle-list-width', String(nextWidth));
+    } catch {
+      // The list can still be resized when browser storage is unavailable.
+    }
+  }, []);
+  const vehicles = snapshot.vehicles || EMPTY_ROWS;
+  const selected = vehicles.find(v => String(v.id) === String(selectedId)) || vehicles[0] || null;
+  const openAlerts = snapshot.alerts ? snapshot.alerts.filter(a => !a.acknowledged) : EMPTY_ROWS;
+  const attentionIds = new Set(openAlerts.map(a => String(a.vehicleId)));
+  const counts = useMemo(() => ({
+    total: vehicles.length,
+    available: vehicles.filter(v => vehicleStatusMeta(v.status).label === 'Available').length,
+    trip: vehicles.filter(v => vehicleStatusMeta(v.status).label === 'Rented').length,
+    attention: new Set(openAlerts.map(alert => String(alert.vehicleId)).filter(id => id && id !== 'undefined')).size,
+    offline: null,
+  }), [vehicles, openAlerts]);
+  const filtered = vehicles.filter(v => {
+    const term = `${v.model} ${v.plate} ${v.id}`.toLowerCase();
+    const status = vehicleStatusMeta(v.status).label.toLowerCase();
+    return term.includes(query.toLowerCase())
+      && (statusFilter === 'all' || status === statusFilter)
+      && (typeFilter === 'all' || String(v.vehicleType).toLowerCase() === typeFilter)
+      && (!gpsOnly || (Number.isFinite(v.lat) && Number.isFinite(v.lng)));
+  });
+  const ratios = total => counts.total ? `${Math.round(total * 100 / counts.total)}%` : '—';
+  const lastUpdated = vehicles.reduce((latest, v) => v.recordedAt && (!latest || new Date(v.recordedAt) > new Date(latest)) ? v.recordedAt : latest, null);
+  const statsReady = snapshot.status === 'loaded';
 
-  function updateZoom(nextZoom) {
-    setZoom(Math.max(0.8, Math.min(1.4, Math.round(nextZoom * 10) / 10)));
-  }
-
-  return (
-    <div className="dashboard-page">
-      <section className="dashboard-page-heading">
-        <div>
-          <p className="dashboard-page-eyebrow">{today} <span aria-hidden="true">·</span> Malaybalay City</p>
-          <h1>Fleet overview</h1>
-          <p className="dashboard-page-subtitle">Here’s what’s happening across your fleet today.</p>
+  return <div className="dashboard-page">
+    <section className="dashboard-heading">
+      <div><p className="dashboard-eyebrow">FLEET TRACKING</p><h1>Fleet Live Map</h1><p className="dashboard-location"><Icon name="pin"/> Malaybalay City, Bukidnon</p></div>
+      <div className="dashboard-updated"><Icon name="refresh"/><span>{lastUpdated ? `Last updated: ${gpsTime(lastUpdated)}` : snapshot.status === 'loading' ? 'Updating fleet data…' : 'No GPS update available'}</span><Link to="/notifications" aria-label="View alerts" title="View alerts" className="dashboard-bell"><span aria-hidden="true">♧</span>{openAlerts.length > 0 && <i>{openAlerts.length}</i>}</Link></div>
+    </section>
+    {snapshot.error && <p className="dashboard-error" role="alert">{snapshot.error}</p>}
+    <section className="fleet-metrics" aria-label="Fleet summary">
+      <Metric icon="car" label="Total Units" value={statsReady ? counts.total : '—'} tone="red" href="/vehicles"/>
+      <Metric icon="check" label="Available" value={statsReady ? counts.available : '—'} ratio={statsReady ? ratios(counts.available) : '—'} tone="green" href="/vehicles"/>
+      <Metric icon="trip" label="On Trip" value={statsReady ? counts.trip : '—'} ratio={statsReady ? ratios(counts.trip) : '—'} tone="blue" href="/vehicles"/>
+      <Metric icon="alert" label="Needs Attention" value={snapshot.alerts ? counts.attention : '—'} ratio={snapshot.alerts ? ratios(counts.attention) : '—'} tone="red" href="/notifications"/>
+      <Metric icon="offline" label="Offline" value="—" ratio="Unknown" tone="gray" href="/vehicles"/>
+    </section>
+    <section className="fleet-workspace" aria-label="Fleet tracking workspace" style={{ '--vehicle-list-width': `${vehicleListWidth}px` }}>
+      <article className="fleet-vehicle-card">
+        <header className="fleet-list-heading"><h2>Vehicles</h2><span>{vehicles.length} units</span></header>
+        <label className="fleet-search"><Icon name="search"/><span className="sr-only">Search vehicle, model, or plate</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search vehicle, model, or plate..."/></label>
+        <div className="fleet-filters">
+          <label><Icon name="filter"/><span className="sr-only">Filter by status</span><select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="all">All Statuses</option><option value="available">Available</option><option value="rented">On Trip</option><option value="maintenance">Maintenance</option></select></label>
+          <label><span className="sr-only">Filter by type</span><select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="all">All Types</option>{Array.from(new Set(vehicles.map(v => v.vehicleType).filter(Boolean))).map(type => <option key={type} value={String(type).toLowerCase()}>{type}</option>)}</select></label>
         </div>
-        <div className={'dashboard-live-status dashboard-live-status--' + dashboard.status} role="status" aria-live="polite">
-          <span className="dashboard-live-dot" aria-hidden="true" />
-          <span>{statusMessage}</span>
-          {dashboard.status === 'loaded' && <span className="dashboard-live-source">{isDemoMode ? 'LOCAL DEMO' : 'SUPABASE'}</span>}
+        <label className="fleet-gps-toggle"><input type="checkbox" checked={gpsOnly} onChange={e => setGpsOnly(e.target.checked)}/><span>GPS-enabled vehicles only</span><span className="fleet-info" title="Shows vehicles with recorded coordinates."><Icon name="info"/></span></label>
+        <div className="fleet-vehicle-list" role="listbox" aria-label="Vehicles">
+          {filtered.map(v => {
+            const meta = vehicleStatusMeta(v.status);
+            const hasGps = Number.isFinite(v.lat) && Number.isFinite(v.lng);
+            const statusTone = attentionIds.has(String(v.id)) ? 'attention' : meta.tone === 'active' ? 'available' : meta.tone === 'idle' ? 'trip' : 'offline';
+            return <button type="button" role="option" aria-selected={String(v.id) === String(selected?.id)} key={v.id} onClick={() => { setSelectedId(v.id); setDetailsOpen(true); }} className={`fleet-vehicle-row${String(v.id) === String(selected?.id) ? ' is-selected' : ''}`}>
+              <span className="fleet-car-thumb"><Icon name="car"/></span><span className="fleet-vehicle-copy"><strong>{v.model}</strong><small>{v.plate}</small><small className="fleet-gps-time"><i/> {hasGps ? `Last GPS: ${gpsTime(v.recordedAt)}` : 'No GPS data'}</small></span><span className={`fleet-status-pill fleet-status-pill--${statusTone}`}>{meta.label === 'Rented' ? 'On Trip' : meta.label}</span>
+            </button>;
+          })}
+          {!filtered.length && <p className="fleet-no-results">No vehicles match these filters.</p>}
         </div>
-      </section>
-      {dashboard.error && <p className="dashboard-error-message" role="alert">{dashboard.error}</p>}
-
-      <section className="dashboard-stats-grid" aria-label="Fleet summary">
-        <SummaryCard label="Total fleet" value={dashboard.status === 'loaded' ? vehicles.length : '—'} tone="red" icon="▰" foot="vehicles in your fleet" action="Open Fleet" to="/vehicles" />
-        <SummaryCard label="On trip" value={dashboard.status === 'loaded' ? onTripCount : '—'} tone="blue" icon="↗" foot="rental in progress" action="View vehicles" to="/vehicles" />
-        <SummaryCard label="Available" value={dashboard.status === 'loaded' ? availableCount : '—'} tone="green" icon="✓" foot="ready for a new booking" action="View vehicles" to="/vehicles" />
-        <SummaryCard label="Bookings" value={bookingCount} tone="blue" icon="B" foot="active and upcoming rentals" action="View bookings" to="/bookings" />
-        <SummaryCard label="Needs attention" value={openAlertCount} tone="amber" icon="!" foot="open alerts across your fleet" action="Review alerts" to="/notifications" />
-      </section>
-
-      <section className="dashboard-grid" aria-label="Fleet activity">
-        <article className="dashboard-card dashboard-map-card" aria-labelledby="dashboard-map-title">
-          <div className="dashboard-card-heading">
-            <div>
-              <p className="dashboard-section-kicker">{isDemoMode ? 'DEMO TRACKING' : 'LIVE TRACKING'}</p>
-              <h2 id="dashboard-map-title">Fleet locations</h2>
-              <p className="dashboard-map-subtitle"><span className="dashboard-live-dot dashboard-live-dot--small" />Malaybalay City, Bukidnon</p>
-            </div>
-            <div className="dashboard-map-heading-actions">
-              <span className="dashboard-map-count">{trackedVehicles.length} {trackedVehicles.length === 1 ? 'unit' : 'units'}</span>
-              <button className="dashboard-map-reset" type="button" aria-label="Reset map view" title="Reset map view" onClick={() => setZoom(1)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6" /></svg>
-              </button>
-            </div>
-          </div>
-          <div className="dashboard-map-toolbar">
-            <span className="dashboard-map-hint">Select a vehicle to view details</span>
-            <div className="dashboard-map-zoom" role="group" aria-label="Map zoom controls">
-              <button type="button" aria-label="Zoom out" disabled={zoom <= 0.8} onClick={() => updateZoom(zoom - 0.1)}>−</button>
-              <span>{Math.round(zoom * 100)}%</span>
-              <button type="button" aria-label="Zoom in" disabled={zoom >= 1.4} onClick={() => updateZoom(zoom + 0.1)}>+</button>
-            </div>
-          </div>
-          <div className="dashboard-map-frame" role="group" aria-label="Schematic fleet map of Malaybalay City">
-            <div className="dashboard-map-canvas" style={{ transform: 'scale(' + zoom + ')' }}>
-              <svg className="dashboard-map-art" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <defs>
-                  <pattern id="dashboard-map-blocks" width="112" height="86" patternUnits="userSpaceOnUse">
-                    <rect x="8" y="8" width="38" height="24" rx="4" fill="#e5ece6" />
-                    <rect x="59" y="9" width="44" height="24" rx="4" fill="#e4ebe4" />
-                    <rect x="11" y="45" width="33" height="31" rx="4" fill="#e8eee8" />
-                    <rect x="59" y="47" width="45" height="29" rx="4" fill="#e5ebe5" />
-                  </pattern>
-                  <pattern id="dashboard-map-park" width="48" height="42" patternUnits="userSpaceOnUse">
-                    <circle cx="12" cy="13" r="7" fill="#bdd5bd" />
-                    <circle cx="34" cy="26" r="9" fill="#c7dcc0" />
-                  </pattern>
-                </defs>
-                <rect width="1000" height="500" fill="#edf2eb" />
-                <rect width="1000" height="500" fill="url(#dashboard-map-blocks)" opacity=".66" />
-                <path d="M0 80h1000v76H0zM0 339h1000v67H0zM235 0h72v500h-72zM700 0h86v500h-86z" fill="#d8e4dc" />
-                <path d="M0 266c184-82 282-77 460-16s331 95 540 14v75c-192 89-363 48-564-13S192 270 0 342z" fill="#c6e3df" />
-                <path d="M270 0v500M0 117h1000M0 372h1000M743 0v500" fill="none" stroke="#fff" strokeWidth="17" />
-                <path d="M0 299c188-76 285-72 459-14s324 89 541 6" fill="none" stroke="#fff" strokeWidth="22" />
-                <path d="M72 0v500M168 0v500M378 0v500M470 0v500M567 0v500M650 0v500M859 0v500M944 0v500M0 42h1000M0 203h1000M0 450h1000" fill="none" stroke="#fff" strokeWidth="7" opacity=".94" />
-                <path d="M22 0v500M123 0v500M335 0v500M420 0v500M520 0v500M610 0v500M808 0v500M899 0v500M0 74h1000M0 166h1000M0 231h1000M0 426h1000" fill="none" stroke="#fff" strokeWidth="3" opacity=".9" />
-                <path d="M34 28h165v66H34zM336 28h300v48H336zM814 36h156v125H814zM314 421h296v58H314zM800 427h164v56H800z" fill="url(#dashboard-map-park)" opacity=".9" />
-                <path d="M0 302c188-76 285-72 459-14s324 89 541 6" fill="none" stroke="#d2aa73" strokeWidth="2.5" strokeDasharray="9 9" opacity=".75" />
-                <g className="dashboard-map-labels">
-                  <text x="350" y="133">MALAYBALAY CITY</text>
-                  <text x="57" y="252">FORTICH ST.</text>
-                  <text x="463" y="452">SAYRE HIGHWAY</text>
-                  <text x="815" y="226">CASISANG</text>
-                  <text x="49" y="464">KALASUNGAY</text>
-                  <text x="755" y="71">CAPITOL GROUNDS</text>
-                </g>
-                <g className="dashboard-map-place">
-                  <circle cx="501" cy="190" r="14" />
-                  <circle cx="501" cy="190" r="4" />
-                  <text x="521" y="195">City center</text>
-                </g>
-              </svg>
-              <div className="dashboard-map-markers">
-                {trackedVehicles.map((vehicle) => {
-                  const position = markerPosition(vehicle, trackedVehicles);
-                  const selected = String(vehicle.id) === String(selectedVehicle?.id);
-                  const tone = markerTone(vehicle, dashboard.alerts);
-                  return (
-                    <button
-                      className={'dashboard-map-pin dashboard-map-pin--' + tone + (selected ? ' dashboard-map-pin--selected' : '')}
-                      key={vehicle.id}
-                      type="button"
-                      style={position}
-                      aria-label={'Select ' + vehicle.model + ', ' + vehicleStatusMeta(vehicle.status).label + (selected ? ', selected' : '')}
-                      aria-pressed={selected}
-                      onClick={() => setSelectedVehicleId(vehicle.id)}
-                    >
-                      <span>{String(vehicle.id).slice(-2)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <span className="dashboard-map-attribution">{isDemoMode ? 'Sample vehicle positions' : 'Approximate positions from live GPS coordinates'}</span>
-            {dashboard.status === 'loading' && <p className="dashboard-map-message">Loading vehicle locations…</p>}
-            {dashboard.status === 'error' && <p className="dashboard-map-message">Connect to the database to load fleet locations.</p>}
-            {dashboard.status === 'loaded' && trackedVehicles.length === 0 && (
-              <p className="dashboard-map-message">Vehicle locations will appear here when GPS data is available.</p>
-            )}
-          </div>
-          <div className="dashboard-map-legend" aria-label="Vehicle status legend">
-            <span><i className="dashboard-legend-dot dashboard-legend-dot--trip" />On trip</span>
-            <span><i className="dashboard-legend-dot dashboard-legend-dot--available" />Available</span>
-            <span><i className="dashboard-legend-dot dashboard-legend-dot--attention" />Attention</span>
-            <span><i className="dashboard-legend-dot dashboard-legend-dot--offline" />Offline</span>
-          </div>
-        </article>
-
-        <article className="dashboard-card dashboard-detail-card" aria-labelledby="dashboard-detail-title">
-          <div className="dashboard-card-heading dashboard-detail-heading">
-            <div>
-              <p className="dashboard-section-kicker">VEHICLE DETAILS</p>
-              <h2 id="dashboard-detail-title">Selected vehicle</h2>
-            </div>
-            {selectedVehicle && <span className="dashboard-detail-live"><i />{isDemoMode ? 'DEMO DATA' : 'LIVE DATA'}</span>}
-          </div>
-          {selectedVehicle ? (
-            <div className="dashboard-vehicle-details">
-              <div className="dashboard-detail-top">
-                <span className="dashboard-vehicle-thumb"><CarIcon /></span>
-                <div className="dashboard-detail-name">
-                  <h3>{selectedVehicle.model}</h3>
-                  <span>{selectedVehicle.id} · {selectedVehicle.plate}</span>
-                </div>
-                <span className={'dashboard-status-pill dashboard-status-pill--' + vehicleStatusMeta(selectedVehicle.status).tone}>
-                  {vehicleStatusMeta(selectedVehicle.status).label}
-                </span>
-              </div>
-              <h3 className="dashboard-detail-section-title">Vehicle and tracking</h3>
-              <div className="dashboard-detail-facts">
-                <div><span>Current speed</span><strong>{selectedVehicle.recordedAt ? (selectedVehicle.speed || 0) + ' km/h' : '—'}</strong></div>
-                <div><span>Last GPS location</span><strong>{vehicleLocation(selectedVehicle)}</strong></div>
-                <div><span>Last GPS update</span><strong>{formatGpsUpdate(selectedVehicle.recordedAt)}</strong></div>
-                <div><span>Tracker device</span><strong>{selectedVehicle.trackerDeviceId || 'Not assigned'}</strong></div>
-              </div>
-              <section className="dashboard-renter">
-                <div className="dashboard-renter-heading">
-                  <h3>{selectedVehicleBooking?.status === 'active' ? 'Current renter' : 'Rental assignment'}</h3>
-                  {selectedVehicleBooking && <span>{selectedVehicleBooking.status}</span>}
-                </div>
-                {selectedVehicleBooking ? (
-                  <>
-                    <strong className="dashboard-renter-name">{selectedVehicleBooking.customer}</strong>
-                    <dl>
-                      <div><dt>Booking</dt><dd>{selectedVehicleBooking.id}</dd></div>
-                      <div><dt>Phone</dt><dd>{selectedVehicleBooking.phone ? <a href={'tel:' + selectedVehicleBooking.phone}>{selectedVehicleBooking.phone}</a> : 'Not available'}</dd></div>
-                      <div><dt>Email</dt><dd>{selectedVehicleBooking.email ? <a href={'mailto:' + selectedVehicleBooking.email}>{selectedVehicleBooking.email}</a> : 'Not available'}</dd></div>
-                    </dl>
-                  </>
-                ) : (
-                  <p>No active or upcoming booking for this vehicle.</p>
-                )}
-              </section>
-            </div>
-          ) : (
-            <div className="dashboard-detail-empty">
-              <strong>No vehicle selected</strong>
-              <span>Choose a map marker to see vehicle details.</span>
-            </div>
-          )}
-        </article>
-      </section>
-    </div>
-  );
+      </article>
+      <div
+        className="fleet-list-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize vehicle list"
+        aria-valuemin={260}
+        aria-valuemax={520}
+        aria-valuenow={vehicleListWidth}
+        tabIndex={0}
+        onPointerDown={event => {
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          const bounds = event.currentTarget.parentElement.getBoundingClientRect();
+          resizeVehicleList(event.clientX - bounds.left);
+        }}
+        onPointerMove={event => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            const bounds = event.currentTarget.parentElement.getBoundingClientRect();
+            resizeVehicleList(event.clientX - bounds.left);
+          }
+        }}
+        onKeyDown={event => {
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            resizeVehicleList(vehicleListWidth + (event.key === 'ArrowRight' ? 12 : -12));
+          } else if (event.key === 'Home') {
+            event.preventDefault();
+            resizeVehicleList(260);
+          } else if (event.key === 'End') {
+            event.preventDefault();
+            resizeVehicleList(520);
+          }
+        }}
+      />
+      <article className="fleet-map-card">
+        <div className="fleet-map-inner">
+          <FleetOpenStreetMap vehicles={vehicles} alerts={openAlerts} selectedVehicleId={selected?.id} onSelectVehicle={id => { setSelectedId(id); setDetailsOpen(true); }} dataStatus={snapshot.status} demoMode={isDemoMode} detailsOpen={detailsOpen} onCloseDetails={() => setDetailsOpen(false)} selectedVehicle={selected} lastUpdated={lastUpdated}/>
+        </div>
+        <footer className="fleet-map-legend"><span>Vehicle status:</span><span><i className="legend-trip"/>On Trip ({statsReady ? counts.trip : '—'})</span><span><i className="legend-available"/>Available ({statsReady ? counts.available : '—'})</span><span><i className="legend-attention"/>Attention ({snapshot.alerts ? counts.attention : '—'})</span><span><i className="legend-offline"/>Offline (—)</span></footer>
+      </article>
+    </section>
+  </div>;
 }

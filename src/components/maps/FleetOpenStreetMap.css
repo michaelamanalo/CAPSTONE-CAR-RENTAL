@@ -1,0 +1,53 @@
+.gfleet-map-wrap{display:flex;width:100%;min-width:0;min-height:0;flex:1;flex-direction:column;background:#fff}
+.gfleet-map-controlbar{display:flex;min-height:42px;padding:0 11px;align-items:center;gap:7px}
+.gfleet-map-live-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#e32225}
+.gfleet-map-controlbar>strong{color:#222b39;font-size:14px;font-weight:700;white-space:nowrap}
+.gfleet-map-last-update{overflow:hidden;flex:1;color:#7b8491;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.gfleet-map-switch{display:flex;padding:2px;gap:2px;border:1px solid #dfe3e8;border-radius:5px;background:#fff}
+.gfleet-map-switch button{min-height:23px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#596476;font:inherit;font-size:12px;cursor:pointer}
+.gfleet-map-switch button.active{background:#df171a;color:#fff;font-weight:700}
+.gfleet-map-switch button:focus-visible{outline:2px solid #1769ee;outline-offset:2px}
+.gfleet-map-switch button:disabled{cursor:not-allowed;opacity:.65}
+.gfleet-map-surface{position:relative;min-height:300px;flex:1;overflow:hidden;background:#e8edf1}
+.gfleet-leaflet-map{width:100%;height:100%;font:inherit}
+.gfleet-leaflet-map .leaflet-control-zoom{margin:12px;border:1px solid #d8dde4;border-radius:6px;box-shadow:0 2px 8px #17203320;overflow:hidden}
+.gfleet-leaflet-map .leaflet-control-zoom a{width:30px;height:30px;line-height:28px;color:#273548}
+.gfleet-leaflet-map .leaflet-control-attribution{font-family:'DM Sans','Segoe UI',sans-serif;font-size:10px}
+.gfleet-leaflet-map .leaflet-control-attribution a{color:#344d66}
+.gfleet-map-no-gps{position:absolute;z-index:800;bottom:14px;left:50%;display:flex;max-width:calc(100% - 28px);transform:translateX(-50%);padding:8px 12px;flex-direction:column;gap:2px;border:1px solid #e3e7eb;border-radius:6px;background:#fffffff2;color:#485466;font-size:12px;text-align:center}
+.gfleet-map-no-gps strong{font-size:13px}
+.gfleet-map-no-gps span{font-size:11px}
+.gfleet-vehicle-detail{position:absolute;z-index:800;top:14px;right:12px;width:min(330px,calc(100% - 24px));padding:12px;border:1px solid #e6e9ee;border-radius:9px;background:#fff;box-shadow:0 5px 20px #17203324}
+.gfleet-detail-close{position:absolute;top:5px;right:6px;display:grid;width:23px;height:23px;place-items:center;border:0;background:transparent;color:#7e8794;font-size:19px;line-height:1;cursor:pointer}
+.gfleet-detail-head{display:flex;min-width:0;padding-right:16px;align-items:center;gap:9px}
+.gfleet-detail-car{display:grid;width:43px;height:35px;flex:0 0 43px;place-items:center;border-radius:6px;background:#f2f4f6;color:#5e6877}
+.gfleet-detail-car svg{width:29px;height:24px;fill:#d6dbe0;stroke:currentColor;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+.gfleet-detail-head>div{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}
+.gfleet-detail-head strong{overflow:hidden;color:#202a39;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
+.gfleet-detail-head small{color:#6c7686;font-size:12px}
+.gfleet-detail-status{padding:4px 7px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap}
+.gfleet-detail-status--trip{background:#e8efff;color:#1769ee}
+.gfleet-detail-status--available{background:#e7f5ec;color:#14834f}
+.gfleet-detail-status--attention{background:#fff0ef;color:#df2729}
+.gfleet-detail-status--offline{background:#f0f1f4;color:#667085}
+.gfleet-detail-data{display:grid;margin:10px 0 0;padding-top:8px;gap:0;border-top:1px solid #edf0f3}
+.gfleet-detail-data>div{display:flex;min-height:28px;align-items:center;justify-content:space-between;gap:10px}
+.gfleet-detail-data dt{color:#697384;font-size:12px}
+.gfleet-detail-data dd{max-width:67%;margin:0;color:#293344;font-size:12px;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.gfleet-detail-actions{display:flex;margin-top:8px;gap:6px}
+.gfleet-detail-actions button{min-height:28px;padding:0 9px;border:1px solid #dfe3e9;border-radius:5px;background:#fff;color:#667085;font:inherit;font-size:11px;font-weight:700}
+.gfleet-detail-actions button:first-child{border-color:#e32225;background:#e32225;color:#fff}
+.gfleet-detail-actions button:disabled{opacity:.62;cursor:not-allowed}
+.gfleet-marker{display:block;width:32px;height:40px;filter:drop-shadow(0 2px 3px #0005);transition:transform .15s ease}
+.gfleet-marker svg{width:100%;height:100%;overflow:visible}
+.gfleet-marker svg path{fill:currentColor;stroke:#fff;stroke-width:1.7}
+.gfleet-marker svg circle{fill:#fff}
+.gfleet-marker--trip{color:#1769ee}
+.gfleet-marker--available{color:#14834f}
+.gfleet-marker--attention{color:#e32225}
+.gfleet-marker--offline{color:#667085}
+.gfleet-marker--selected{transform:scale(1.16);filter:drop-shadow(0 0 5px #e3222590)}
+.gfleet-leaflet-icon{border:0;background:transparent}
+.gfleet-map-attribution{min-height:25px;padding:6px 10px;color:#778190;font-size:12px}
+@media(max-width:760px){.gfleet-map-surface{min-height:330px}.gfleet-vehicle-detail{top:auto;right:8px;bottom:8px;width:min(340px,calc(100% - 16px));max-height:65%;overflow:auto}.gfleet-map-controlbar{padding-inline:8px}.gfleet-map-last-update{max-width:100px}}
+@media(max-width:420px){.gfleet-map-controlbar>strong{font-size:11px}.gfleet-map-last-update{display:none}.gfleet-map-no-gps{bottom:10px;padding:7px 9px}.gfleet-detail-data>div{min-height:24px}}

@@ -1,8 +1,19 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { normalizeAlert, normalizeBooking, normalizeTelemetry } from './services/normalize';
 import { getAlerts, getBookings, getFleetLocations, getVehicles, verifyAccess } from './services/api';
+
+jest.mock('./components/maps/FleetOpenStreetMap', () => () => null);
+jest.mock('leaflet', () => ({ divIcon: () => ({}) }));
+jest.mock('react-leaflet', () => {
+  const ReactModule = jest.requireActual('react');
+  const element = name => ({ children }) => ReactModule.createElement('div', { 'data-leaflet': name }, children);
+  return {
+    Circle: element('circle'), MapContainer: element('map'), Marker: element('marker'),
+    Polygon: element('polygon'), TileLayer: element('tiles'), useMap: () => ({ invalidateSize: jest.fn() }),
+  };
+});
 
 jest.mock('./services/supabaseClient', () => ({
   isSupabaseConfigured: true,
@@ -48,10 +59,7 @@ test('shows the login screen first, then the dashboard after signing in', async 
   await userEvent.type(screen.getByLabelText('Password'), 'password');
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-  expect(await screen.findByRole('heading', { name: 'Fleet overview', level: 1 })).toBeInTheDocument();
-  await waitFor(() => {
-    expect(screen.getByText('Waiting for GPS data')).toBeInTheDocument();
-  });
+  expect(await screen.findByRole('heading', { name: 'Fleet Live Map', level: 1 })).toBeInTheDocument();
 });
 
 test('linked customer identities cannot enter the staff dashboard', async () => {
@@ -64,7 +72,7 @@ test('linked customer identities cannot enter the staff dashboard', async () => 
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('This account does not have access to the staff dashboard.');
-  expect(screen.queryByRole('heading', { name: 'Fleet overview', level: 1 })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Fleet Live Map', level: 1 })).not.toBeInTheDocument();
 });
 
 test('dashboard presents empty vehicle data and a location permission error', async () => {
@@ -79,10 +87,9 @@ test('dashboard presents empty vehicle data and a location permission error', as
   await userEvent.type(screen.getByLabelText('Password'), 'password');
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-  expect(await screen.findByRole('heading', { name: 'Fleet overview', level: 1 })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Fleet Live Map', level: 1 })).toBeInTheDocument();
   expect(await screen.findByText('You do not have permission to access this resource.')).toBeInTheDocument();
-  expect(await screen.findByText('Vehicle locations will appear here when GPS data is available.')).toBeInTheDocument();
-  expect(screen.getAllByText('0', { selector: '.dashboard-stat-value' })).toHaveLength(5);
+  expect(screen.getAllByText('0', { selector: '.fleet-metric-copy strong' })).toHaveLength(4);
 });
 
 test('dashboard displays a useful failure state when vehicle API data is unavailable', async () => {
@@ -98,7 +105,6 @@ test('dashboard displays a useful failure state when vehicle API data is unavail
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('The requested data is temporarily unavailable.');
-  expect(screen.getByText('Supabase unavailable')).toBeInTheDocument();
 });
 
 test('frontend normalizers consume verified booking, telemetry, and alert fields', () => {
