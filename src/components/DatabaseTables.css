@@ -35,7 +35,7 @@
 
 .database-message,
 .database-empty {
-  font-size: 14px;
+  font-size: 17px;
 }
 
 .database-message.success {
@@ -70,7 +70,7 @@
 
 .database-table-title span {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .database-table .database-message,
@@ -85,7 +85,7 @@
 .database-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 16px;
   text-align: left;
 }
 

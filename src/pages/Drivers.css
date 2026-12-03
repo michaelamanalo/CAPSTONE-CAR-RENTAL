@@ -31,7 +31,7 @@
   border-radius: 50%;
   color: #35755e;
   background: #eaf5f0;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -43,14 +43,14 @@
 .drivers-info h2 {
   margin: 0;
   color: #2d3e44;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .drivers-info p {
   margin: 4px 0 0;
   color: #718086;
-  font-size: 11px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 
@@ -60,7 +60,7 @@
   border-radius: 999px;
   color: #35755e;
   background: #eaf5f0;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
 }
 

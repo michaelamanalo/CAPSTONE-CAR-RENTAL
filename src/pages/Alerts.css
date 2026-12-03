@@ -11,7 +11,7 @@
   padding: 11px 13px;
   border: 1px solid #e3e9e8;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.45;
 }
 
@@ -33,7 +33,7 @@
   align-items: center;
   gap: 8px;
   color: #35474d;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
 }
 
@@ -44,7 +44,7 @@
   border-radius: 8px;
   color: #6f7f84;
   background: #fff;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .alert-list {
@@ -105,7 +105,7 @@
   border-radius: 999px;
   color: #875d21;
   background: #fcf3e5;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -118,7 +118,7 @@
 .alert-card-time {
   min-width: 0;
   color: #7c898e;
-  font-size: 10px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
@@ -130,7 +130,7 @@
 .alert-card-message {
   margin: 0 0 5px;
   color: #2d3e44;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -139,7 +139,7 @@
 .alert-card-meta {
   margin: 0;
   color: #68777d;
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -152,7 +152,7 @@
   border-radius: 6px;
   color: #fff;
   background: #c54137;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -205,7 +205,7 @@
 .alerts-eyebrow {
   margin: 0 0 5px;
   color: #53646a;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: .13em;
 }
@@ -213,7 +213,7 @@
 .alerts-card-heading h2 {
   margin: 0;
   color: #293a40;
-  font: 700 22px/1.25 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
+  font: 700 25px/1.25 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 .alerts-card-heading h2 span {
@@ -226,7 +226,7 @@
   border-radius: 6px;
   color: #bd4539;
   background: #fff0ed;
-  font: 700 12px/1 'DM Sans', 'Segoe UI', sans-serif;
+  font: 700 15px/1 'DM Sans', 'Segoe UI', sans-serif;
   vertical-align: 2px;
 }
 
@@ -238,7 +238,7 @@
   color: #ad3d33;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: 17px;
   cursor: pointer;
 }
 
@@ -287,7 +287,7 @@
   border-radius: 8px;
   color: #bd4539;
   background: #fff0ed;
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 700;
 }
 
@@ -311,21 +311,21 @@
 
 .alert-row-copy strong {
   color: #293a40;
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 700;
 }
 
 .alert-row-copy > span {
   overflow: hidden;
   color: #45585e;
-  font-size: 15px;
+  font-size: 18px;
   text-overflow: ellipsis;
 }
 
 .alert-row-copy small {
   margin-top: 2px;
   color: #687980;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .alert-row-open {
@@ -333,13 +333,13 @@
   align-items: center;
   gap: 8px;
   color: #53666c;
-  font-size: 13px;
+  font-size: 16px;
   white-space: nowrap;
 }
 
 .alert-row-open b {
   color: #3d816b;
-  font-size: 22px;
+  font-size: 25px;
   font-weight: 400;
 }
 
@@ -355,11 +355,11 @@
 
 .alerts-empty strong {
   color: #293a40;
-  font-size: 16px;
+  font-size: 19px;
 }
 
 .alerts-empty span {
-  font-size: 14px;
+  font-size: 17px;
 }
 
 .alerts-card-footer {
@@ -371,7 +371,7 @@
   justify-content: space-between;
   gap: 12px;
   color: #53646a;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .alerts-ack-all {
@@ -389,7 +389,7 @@
   color: #fff;
   background: #263b3e;
   box-shadow: 0 8px 22px rgba(25, 42, 46, .22);
-  font-size: 14px;
+  font-size: 17px;
 }
 
 .alerts-detail-dialog {
@@ -424,13 +424,13 @@
 .alerts-detail-header h2 {
   margin: 4px 0;
   color: #293a40;
-  font: 700 25px/1.25 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
+  font: 700 28px/1.25 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 .alerts-detail-header > div > p:last-child {
   margin: 0;
   color: #53646a;
-  font-size: 14px;
+  font-size: 17px;
 }
 
 .alerts-detail-close {
@@ -440,7 +440,7 @@
   border-radius: 6px;
   color: #52646a;
   background: #fff;
-  font-size: 22px;
+  font-size: 25px;
   cursor: pointer;
 }
 
@@ -459,7 +459,7 @@
 .alerts-detail-summary p {
   margin: 0 0 8px;
   color: #53646a;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: .04em;
 }
@@ -467,13 +467,13 @@
 .alerts-detail-summary h3 {
   margin: 0 0 6px;
   color: #293a40;
-  font-size: 20px;
+  font-size: 23px;
   line-height: 1.4;
 }
 
 .alerts-detail-summary span {
   color: #53646a;
-  font-size: 14px;
+  font-size: 17px;
 }
 
 .alerts-detail-status {
@@ -482,7 +482,7 @@
   border-radius: 999px;
   color: #875d21;
   background: #fcf3e5;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -509,13 +509,13 @@
 .alerts-detail-card h3 {
   margin: 0 0 14px;
   color: #35474d;
-  font-size: 16px;
+  font-size: 19px;
 }
 
 .alerts-location-label {
   margin: 0 0 5px;
   color: #637970;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: .08em;
 }
@@ -524,7 +524,7 @@
   display: block;
   margin-bottom: 15px;
   color: #2d483d;
-  font-size: 18px;
+  font-size: 21px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -543,13 +543,13 @@
 
 .alerts-detail-card dt {
   color: #6b7b80;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .alerts-detail-card dd {
   margin: 0;
   color: #34474d;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   text-align: right;
   overflow-wrap: anywhere;
@@ -558,7 +558,7 @@
 .alerts-renter-status {
   margin: -6px 0 9px;
   color: #687980;
-  font-size: 12px;
+  font-size: 15px;
   text-transform: capitalize;
 }
 
@@ -566,13 +566,13 @@
   display: block;
   margin-bottom: 15px;
   color: #293a40;
-  font-size: 17px;
+  font-size: 20px;
 }
 
 .alerts-no-renter {
   margin: 0;
   color: #53646a;
-  font-size: 14px;
+  font-size: 17px;
   line-height: 1.55;
 }
 
@@ -592,7 +592,7 @@
   border-radius: 6px;
   color: #45585e;
   background: #fff;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   text-decoration: none;
 }
@@ -612,7 +612,7 @@
 
 .alerts-detail-actions span {
   color: #607177;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .alerts-detail-actions button {
@@ -623,7 +623,7 @@
   color: #fff;
   background: #c54137;
   font: inherit;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -649,7 +649,7 @@
   }
 
   .alerts-card-heading h2 {
-    font-size: 19px;
+    font-size: 22px;
   }
 
   .alert-row {
@@ -670,7 +670,7 @@
   }
 
   .alert-row-open b {
-    font-size: 22px;
+    font-size: 25px;
   }
 
   .alerts-detail-shell {

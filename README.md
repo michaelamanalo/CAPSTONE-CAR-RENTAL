@@ -10,6 +10,8 @@ The root React application and Node.js API serve the current staff dashboard. Th
 4. Review and manually apply the Auth UUID/RLS migrations in `supabase/migrations/` only after following [the Phase 1.5 security model](docs/PHASE_1_5_SECURITY_MODEL.md). Link each authorized Auth UUID to the intended existing `USERS.user_id` through a separately reviewed operation; never infer links from email or change existing user/booking IDs. Until an active profile is linked, access is denied.
 5. Run `npm run server` and `npm start` in separate terminals. The API binds to `127.0.0.1:4000` by default. `HOST` and `PORT` can override this for a controlled deployment.
 
+For the isolated staging environment, run `npm run server:staging` and `npm run start:staging` in separate terminals. The backend reads only `.env.staging.local`; the frontend launcher validates that staging project, disables demo mode, and points the CRA `/api` proxy at the staging backend's configured port. Restart the frontend after changing its environment. Do not start staging with plain `npm start` or `npm run server`, and keep `BOOKING_ENGINE_ENABLED` false until booking transactions are separately approved.
+
 ## API
 
 - `GET /api/health` is public and returns only `{ success, data: { status } }`.

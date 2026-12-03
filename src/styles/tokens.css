@@ -36,12 +36,12 @@
   --font-ui: 'DM Sans', 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', 'Courier New', monospace;
 
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 15px;
-  --text-md: 17px;
-  --text-lg: 22px;
-  --text-xl: 28px;
+  --text-xs: 15px;
+  --text-sm: 16px;
+  --text-base: 18px;
+  --text-md: 20px;
+  --text-lg: 25px;
+  --text-xl: 31px;
 
   /* Layout */
   --sidebar-width: 220px;

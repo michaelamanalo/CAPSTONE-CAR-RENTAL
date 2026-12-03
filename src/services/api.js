@@ -121,50 +121,93 @@ export async function verifyAccess(accessToken) {
 }
 
 async function requestJson(path, suppliedToken, authenticated = true) {
-  try {
-    let accessToken = suppliedToken;
-    if (authenticated && accessToken === undefined && supabase) {
-      const { data } = await supabase.auth.getSession();
+  let accessToken = suppliedToken;
+  if (authenticated && accessToken === undefined && supabase) {
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) {
+        return { success: false, error: { code: 'SESSION_UNAVAILABLE', message: 'Your Supabase session could not be restored. Please sign in again.' }, data: [] };
+      }
       accessToken = data.session?.access_token;
+    } catch {
+      return { success: false, error: { code: 'SESSION_UNAVAILABLE', message: 'Your Supabase session could not be restored. Please sign in again.' }, data: [] };
     }
-
-    const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
-    const response = await fetch(path, { headers });
-    const body = await response.json();
-    if (response.ok) return body;
-    return { success: false, error: body.error || { code: 'REQUEST_FAILED', message: `Request failed (${response.status}).` }, data: [] };
-  } catch {
-    return { success: false, error: { code: 'NETWORK_ERROR', message: 'The API is unavailable. Start it with npm run server.' }, data: [] };
   }
+
+  let response;
+  try {
+    const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+    response = await fetch(path, { headers });
+  } catch {
+    return { success: false, error: { code: 'BACKEND_UNAVAILABLE', message: 'The backend API could not be reached. Check that the API server and development proxy are running.' }, data: [] };
+  }
+
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    return { success: false, error: { code: 'INVALID_RESPONSE', message: 'The backend returned an unreadable response. Check the API URL and development proxy.' }, data: [] };
+  }
+  if (response.ok) return body;
+  return {
+    success: false,
+    error: body.error || {
+      code: response.status === 401 ? 'UNAUTHENTICATED' : response.status === 403 ? 'FORBIDDEN' : 'REQUEST_FAILED',
+      message: response.status === 401 ? 'Authentication is required or the session has expired. Please sign in again.'
+        : response.status === 403 ? 'Your account does not have permission to access this resource.'
+          : `Request failed (${response.status}).`,
+    },
+    data: [],
+  };
 }
 
 async function requestJsonWithOptions(path, options = {}) {
-  try {
-    let accessToken;
-    if (supabase) {
-      const { data } = await supabase.auth.getSession();
+  let accessToken;
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) {
+        return { success: false, error: { code: 'SESSION_UNAVAILABLE', message: 'Your Supabase session could not be restored. Please sign in again.' }, data: null };
+      }
       accessToken = data.session?.access_token;
+    } catch {
+      return { success: false, error: { code: 'SESSION_UNAVAILABLE', message: 'Your Supabase session could not be restored. Please sign in again.' }, data: null };
     }
-    const headers = {
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    };
-    const response = await fetch(path, {
+  }
+
+  const headers = {
+    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...(options.headers || {}),
+  };
+  let response;
+  try {
+    response = await fetch(path, {
       ...options,
-      headers: { ...headers, ...(options.headers || {}) },
+      headers,
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     });
-    let body;
-    try { body = await response.json(); } catch { body = null; }
-    if (response.ok && body?.success === true) return body;
-    return {
-      success: false,
-      error: body?.error || { code: 'REQUEST_FAILED', message: `Request failed (${response.status}).` },
-      data: null,
-    };
   } catch {
-    return { success: false, error: { code: 'NETWORK_ERROR', message: 'The API is unavailable. Start it with npm run server.' }, data: null };
+    return { success: false, error: { code: 'BACKEND_UNAVAILABLE', message: 'The backend API could not be reached. Check that the API server and development proxy are running.' }, data: null };
   }
+
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    return { success: false, error: { code: 'INVALID_RESPONSE', message: 'The backend returned an unreadable response. Check the API URL and development proxy.' }, data: null };
+  }
+  if (response.ok && body?.success === true) return body;
+  return {
+    success: false,
+    error: body?.error || {
+      code: response.status === 401 ? 'UNAUTHENTICATED' : response.status === 403 ? 'FORBIDDEN' : 'REQUEST_FAILED',
+      message: response.status === 401 ? 'Authentication is required or the session has expired. Please sign in again.'
+        : response.status === 403 ? 'Your account does not have permission to access this resource.'
+          : `Request failed (${response.status}).`,
+    },
+    data: null,
+  };
 }
 
 // Real geofence assignments are always fetched from the authenticated API. A

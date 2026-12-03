@@ -188,6 +188,9 @@ function bookingRpcError(errorBody, httpStatus) {
   }
   const safe = BOOKING_RPC_ERRORS.get(rawMessage) || BOOKING_RPC_ERRORS.get(rawCode);
   if (safe) return new ApiError(...safe);
+  if (rawCode === 'PGRST202' || rawCode === '42883') {
+    return new ApiError(503, 'RPC_UNAVAILABLE', 'A required booking database RPC is unavailable.');
+  }
   if (httpStatus === 401 || httpStatus === 403) {
     return new ApiError(httpStatus, httpStatus === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN',
       httpStatus === 401 ? 'A valid bearer access token is required.' : 'You do not have permission to perform this booking operation.');
@@ -274,12 +277,11 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
         body: JSON.stringify(body),
       });
     } catch {
-      throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+      throw new ApiError(503, 'DATABASE_UNAVAILABLE', 'The booking database could not be reached.');
     }
     let payload;
     try { payload = await response.json(); } catch {
-      if (!response.ok) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
-      throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+      throw new ApiError(502, 'INVALID_DATABASE_RESPONSE', 'The booking database returned an unreadable response.');
     }
     if (!response.ok) throw bookingRpcError(payload, response.status);
     return payload;
@@ -422,12 +424,12 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
     const isGeofenceSimulator = url.pathname.startsWith('/api/geofence-simulator');
     const isGeofenceSimulatorMethod = (url.pathname === '/api/geofence-simulator/state' && request.method === 'GET')
       || (['/api/geofence-simulator/configure', '/api/geofence-simulator/step', '/api/geofence-simulator/reset'].includes(url.pathname) && request.method === 'POST');
+    const isStaffCustomerCreation = url.pathname === '/api/staff/customers' && request.method === 'POST';
     const isBookingMutation = (url.pathname === '/api/bookings' && request.method === 'POST')
       || (url.pathname === '/api/staff/bookings' && request.method === 'POST')
-      || (url.pathname === '/api/staff/customers' && request.method === 'POST')
       || (Boolean(actionMatch) && request.method === 'POST');
     const isBookingAvailability = Boolean(availabilityMatch) && request.method === 'GET';
-    if (request.method !== 'GET' && !isBookingMutation && !isGeofenceAction && !isGeofenceIncidentAck && !(isGeofenceSimulator && isGeofenceSimulatorMethod)) {
+    if (request.method !== 'GET' && !isBookingMutation && !isStaffCustomerCreation && !isGeofenceAction && !isGeofenceIncidentAck && !(isGeofenceSimulator && isGeofenceSimulatorMethod)) {
       const result = failure(new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
       json(response, result.status, result.body);
       return;
@@ -610,26 +612,27 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
         json(response, 200, success(data.customers));
         return;
       }
+      if (isStaffCustomerCreation) {
+        requireStaff(identity);
+        const body = await readJsonBody(request);
+        const allowed = new Set(['name', 'email', 'phone_number']);
+        if (Object.keys(body).some(key => !allowed.has(key)) || typeof body.name !== 'string'
+          || body.name.trim().length < 2 || body.name.trim().length > 120
+          || (body.email !== undefined && body.email !== null && (typeof body.email !== 'string' || body.email.trim().length > 254))
+          || (body.phone_number !== undefined && body.phone_number !== null && (typeof body.phone_number !== 'string' || body.phone_number.trim().length > 40))) {
+          throw new ApiError(400, 'INVALID_BODY', 'A customer name and optional valid contact details are required.');
+        }
+        const created = await bookingRpc('gfleet_booking_customer_create', {
+          p_name: body.name.trim(), p_email: body.email?.trim() || null, p_phone_number: body.phone_number?.trim() || null,
+        }, identity);
+        if (!BOOKING_UUID.test(String(created?.customer_id || ''))) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
+        json(response, 201, success({ customer_id: created.customer_id, name: created.name, email: created.email, phone_number: created.phone_number, auth_user_id: null }));
+        return;
+      }
       if (isBookingMutation || isBookingAvailability) {
-        if (url.pathname === '/api/staff/bookings' || url.pathname === '/api/staff/customers') requireStaff(identity);
+        if (url.pathname === '/api/staff/bookings') requireStaff(identity);
         if (!bookingEngineEnabled) {
           throw new ApiError(503, 'BOOKING_ENGINE_DISABLED', 'Booking operations are not enabled.');
-        }
-        if (url.pathname === '/api/staff/customers') {
-          const body = await readJsonBody(request);
-          const allowed = new Set(['name', 'email', 'phone_number']);
-          if (Object.keys(body).some(key => !allowed.has(key)) || typeof body.name !== 'string'
-            || body.name.trim().length < 2 || body.name.trim().length > 120
-            || (body.email !== undefined && body.email !== null && (typeof body.email !== 'string' || body.email.trim().length > 254))
-            || (body.phone_number !== undefined && body.phone_number !== null && (typeof body.phone_number !== 'string' || body.phone_number.trim().length > 40))) {
-            throw new ApiError(400, 'INVALID_BODY', 'A customer name and optional valid contact details are required.');
-          }
-          const created = await bookingRpc('gfleet_booking_customer_create', {
-            p_name: body.name.trim(), p_email: body.email?.trim() || null, p_phone_number: body.phone_number?.trim() || null,
-          }, identity);
-          if (!BOOKING_UUID.test(String(created?.customer_id || ''))) throw new ApiError(502, 'UPSTREAM_FAILURE', 'The requested data is temporarily unavailable.');
-          json(response, 201, success({ customer_id: created.customer_id, name: created.name, email: created.email, phone_number: created.phone_number, auth_user_id: null }));
-          return;
         }
         if (isBookingAvailability) {
           const vehicleId = availabilityMatch[1];
@@ -830,6 +833,10 @@ if (require.main === module) {
     serverEnv = isolateStagingEnvironment(stagingFileEnv);
   } else {
     require('dotenv').config({ path: path.join(__dirname, envFile) });
+  }
+  if (runtimeEnv === 'staging' && !resolveSupabaseConfig(serverEnv).valid) {
+    console.error('The staging Supabase URL, project reference, and public API key must be valid and match.');
+    process.exit(1);
   }
   const server = createApiServer({ env: serverEnv });
   const port = Number(serverEnv.PORT || 4000);

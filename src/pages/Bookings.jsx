@@ -84,7 +84,7 @@ export default function Bookings() {
   const [statusReady, setStatusReady] = useState(false);
   const [engineEnabled, setEngineEnabled] = useState(false);
   const [customerCreateReady, setCustomerCreateReady] = useState(false);
-  const [engineMessage, setEngineMessage] = useState('Booking changes are disabled until the staff booking database proposal is installed and enabled.');
+  const [engineMessage, setEngineMessage] = useState('Booking transactions are disabled until the booking engine is enabled.');
   const [vehicles, setVehicles] = useState([]);
   const [loadState, setLoadState] = useState('loading');
   const [error, setError] = useState('');
@@ -157,14 +157,22 @@ export default function Bookings() {
     if (result.success) {
       setStatusReady(result.data?.staff_rpcs_ready === true);
       setCustomerCreateReady(result.data?.customer_create_ready === true);
-      const active = result.data?.node_enabled === true && result.data?.database_enabled === true && result.data?.staff_rpcs_ready === true;
+      const nodeEnabled = result.data?.node_enabled === true;
+      const databaseEnabled = result.data?.database_enabled === true;
+      const staffRpcsReady = result.data?.staff_rpcs_ready === true;
+      const active = nodeEnabled && databaseEnabled && staffRpcsReady;
+      const disabledReasons = [
+        !nodeEnabled && 'the backend transaction switch is off',
+        !databaseEnabled && 'the database booking engine is off',
+        !staffRpcsReady && 'required booking write RPCs are unavailable',
+      ].filter(Boolean);
       setEngineEnabled(active);
-      setEngineMessage(active ? '' : 'Booking changes are disabled because the engine or approved staff database RPCs are unavailable.');
+      setEngineMessage(active ? '' : `Booking transactions are disabled because ${disabledReasons.join(' and ')}. Staff booking reads remain available; walk-in customer registration is controlled separately by its RPC capability.`);
     } else {
       setStatusReady(false);
       setCustomerCreateReady(false);
       setEngineEnabled(false);
-      setEngineMessage(result.error?.message || 'Booking engine status is unavailable. Changes are disabled.');
+      setEngineMessage(`${result.error?.message || 'Booking engine status is unavailable.'} Booking transactions remain disabled; staff booking reads remain available.`);
     }
   }, []);
 
@@ -183,7 +191,9 @@ export default function Bookings() {
       setLoadState('loaded');
       return;
     }
-    if (hasStaffList) {
+    const canUseLegacyList = ['RPC_UNAVAILABLE', 'NOT_FOUND'].includes(result.error?.code);
+    let fallbackError;
+    if (hasStaffList && canUseLegacyList) {
       const fallback = await getBookings({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, status: effectiveStatus });
       if (fallback.success && Array.isArray(fallback.data)) {
         const pageData = fallbackPage(fallback.data, { demoMode: isDemoMode, tab, status: effectiveStatus, page });
@@ -193,10 +203,11 @@ export default function Bookings() {
         setLoadState('loaded');
         return;
       }
+      fallbackError = fallback.error;
     }
     setRows([]);
     setLoadState('error');
-    setError(result.error?.message || 'Bookings could not be loaded.');
+    setError(fallbackError?.message || result.error?.message || 'Bookings could not be loaded.');
   }, [tab, hasStaffList, filters, page, effectiveStatus]);
 
   useEffect(() => { refreshStatus(); }, [refreshStatus]);
@@ -270,7 +281,7 @@ export default function Bookings() {
   }
 
   async function registerWalkInCustomer() {
-    if (!customerCreateReady || !engineEnabled || !newCustomerName.trim() || newCustomerPhone.trim().length < 7 || creatingCustomer) return;
+    if (!customerCreateReady || !newCustomerName.trim() || newCustomerPhone.trim().length < 7 || creatingCustomer) return;
     setCreatingCustomer(true); setWalkInError(''); setCustomerCreatedMessage('');
     const result = await createBookingCustomer({ name: newCustomerName.trim(), email: newCustomerEmail.trim(), phone_number: newCustomerPhone.trim() });
     if (!result.success || !result.data?.customer_id) {
@@ -293,6 +304,7 @@ export default function Bookings() {
   }
 
   async function createWalkIn() {
+    if (!engineEnabled) return;
     const start = toManilaTimestamp(startDate, startTime);
     const end = toManilaTimestamp(endDate, endTime);
     if (!customerId || !vehicleId || !start || !end || !validWalkInInterval) { setWalkInError('Choose an existing customer, vehicle, and a rental interval of at least one day.'); return; }
@@ -318,7 +330,7 @@ export default function Bookings() {
 
   return <main className="bookings-page">
     <PageHeader title="Bookings" description="Review booking requests, manage rental transitions, and check booking history." />
-    <div className="bookings-engine-note" role="status">{engineMessage}</div>
+    {engineMessage && <div className="bookings-engine-note" role="status">{engineMessage}</div>}
     <div className="bookings-tabs" role="tablist" aria-label="Booking management" onKeyDown={onTabKeyDown}>
       {TABS.map(item => <button key={item.id} ref={node => { tabRefs.current[item.id] = node; }} id={`booking-tab-${item.id}`} className={`bookings-tab${tab === item.id ? ' is-active' : ''}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls={`booking-panel-${item.id}`} tabIndex={tab === item.id ? 0 : -1} onClick={() => { setTab(item.id); setPage(0); }}>{item.label}</button>)}
     </div>
@@ -330,22 +342,23 @@ export default function Bookings() {
         {walkInStep === 0 && <div className="walkin-form">
           <div className="walkin-actions"><button type="button" className="booking-secondary" aria-pressed={customerMode === 'existing'} onClick={() => setCustomerMode('existing')}>Existing customer</button><button type="button" className="booking-secondary" aria-pressed={customerMode === 'new'} onClick={() => setCustomerMode('new')}>New walk-in customer</button></div>
           {customerMode === 'existing' ? <><label>Search existing customer<input value={customerSearch} onChange={event => lookUpCustomers(event.target.value)} placeholder="Name, phone, or email" disabled={!statusReady} /></label><ul className="customer-results">{customers.map(item => <li key={item.customer_id}><button type="button" aria-pressed={customerId === item.customer_id} onClick={() => { setCustomerId(item.customer_id); setCustomerSearch(item.name || item.email || item.phone_number || 'Selected customer'); }}>{item.name || 'Name unavailable'} ? {item.phone_number || item.email || 'Contact unavailable'}</button></li>)}</ul></> : <>
-            {!customerCreateReady && <p className="walkin-help">New customer profile creation is disabled until its staff-authorized RPC proposal is approved and deployed.</p>}
+            {customerCreateReady
+              ? <p className="walkin-help">{engineEnabled ? 'Walk-in customer registration is available independently of booking transactions.' : 'Walk-in customer registration is available. Booking submission remains disabled while transactions are off.'}</p>
+              : <p className="walkin-help">Walk-in customer registration is unavailable because its staff-authorized database RPC is unavailable.</p>}
             <label>Customer name<input value={newCustomerName} onChange={event => setNewCustomerName(event.target.value)} maxLength={120} /></label>
             <label>Contact number<input value={newCustomerPhone} onChange={event => setNewCustomerPhone(event.target.value)} maxLength={40} /></label>
             <label>Email (optional)<input type="email" value={newCustomerEmail} onChange={event => setNewCustomerEmail(event.target.value)} maxLength={254} /></label>
             <p className="walkin-help">This creates a walk-in profile without a sign-in identity. Later account linking requires separate identity verification.</p>
-            <button type="button" className="booking-secondary" disabled={!customerCreateReady || !engineEnabled || newCustomerName.trim().length < 2 || newCustomerPhone.trim().length < 7 || creatingCustomer} onClick={registerWalkInCustomer}>{creatingCustomer ? 'Creating customer?' : 'Create and select customer'}</button>
+            <button type="button" className="booking-secondary" disabled={!customerCreateReady || newCustomerName.trim().length < 2 || newCustomerPhone.trim().length < 7 || creatingCustomer} onClick={registerWalkInCustomer}>{creatingCustomer ? 'Creating customer?' : 'Create and select customer'}</button>
           </>}
           {customerId && <p role="status">Selected customer: {customerSearch}</p>}
           {customerCreatedMessage && <p role="status" className="booking-success-message">{customerCreatedMessage}</p>}
-          {walkInError && <p role="alert" className="booking-error">{walkInError}</p>}
           <button type="button" className="booking-primary" disabled={!customerId} onClick={() => setWalkInStep(1)}>Continue</button>
         </div>}
         {walkInStep === 1 && <div className="walkin-form"><label>Vehicle<select value={vehicleId} onChange={event => { setVehicleId(event.target.value); setAvailability(null); }}><option value="">Select a vehicle</option>{vehicles.map(item => <option key={item.id} value={item.id}>{item.model} · {item.plate} · {item.rate == null ? 'Rate unavailable' : `₱${item.rate}/day`}</option>)}</select></label><div className="walkin-dates"><label>Pickup date<input type="date" value={startDate} onChange={event => setStartDate(event.target.value)} /></label><label>Pickup time (Manila)<input type="time" value={startTime} onChange={event => setStartTime(event.target.value)} /></label><label>Return date<input type="date" value={endDate} onChange={event => setEndDate(event.target.value)} /></label><label>Return time (Manila)<input type="time" value={endTime} onChange={event => setEndTime(event.target.value)} /></label></div><button type="button" className="booking-secondary" disabled={!engineEnabled || !vehicleId || !validWalkInInterval} onClick={checkAvailability}>Check availability</button>{availability !== null && <p role="status">{availability ? 'Vehicle appears available for these dates.' : 'Vehicle appears unavailable for these dates.'} Availability is advisory; the database rechecks when creating.</p>}<p>Estimate: {(() => { const rate = vehicles.find(item => String(item.id) === vehicleId)?.rate; if (rate == null || !validWalkInInterval) return 'Unavailable'; const days = Math.max(1, Math.ceil((manilaMillis(walkInEnd) - manilaMillis(walkInStart)) / 86400000)); return `₱${(rate * days).toLocaleString('en-PH')} (${days} day${days === 1 ? '' : 's'}; final amount is set by the database)`; })()}</p><div className="walkin-actions"><button type="button" className="booking-secondary" onClick={() => setWalkInStep(0)}>Back</button><button type="button" className="booking-primary" disabled={!vehicleId || !validWalkInInterval} onClick={() => setWalkInStep(2)}>Review</button></div></div>}
         {walkInStep === 2 && <div className="walkin-form"><h3>Review &amp; Create</h3><dl><div><dt>Customer</dt><dd>{customerSearch || 'Not selected'}</dd></div><div><dt>Vehicle</dt><dd>{vehicles.find(item => String(item.id) === vehicleId)?.model || 'Not selected'}</dd></div><div><dt>Pickup</dt><dd>{toManilaTimestamp(startDate, startTime) || 'Not selected'} (Asia/Manila)</dd></div><div><dt>Return</dt><dd>{toManilaTimestamp(endDate, endTime) || 'Not selected'} (Asia/Manila)</dd></div><div><dt>Status</dt><dd>Pending after successful database creation</dd></div></dl><p className="walkin-help">The database calculates the final amount and verifies availability.</p><div className="walkin-actions"><button type="button" className="booking-secondary" onClick={() => setWalkInStep(1)}>Back</button><button type="button" className="booking-primary" disabled={!engineEnabled || creating} onClick={createWalkIn}>{creating ? 'Creating…' : 'Create booking request'}</button></div></div>}
         {walkInError && <p role="alert" className="booking-error">{walkInError}</p>}
-        {!engineEnabled && <button type="button" className="booking-primary walkin-disabled-create" disabled>Create booking request</button>}
+        {!engineEnabled && walkInStep !== 2 && <button type="button" className="booking-primary walkin-disabled-create" disabled>Create booking request</button>}
       </div> : <>
         {actionMessage && <p role="status" className="booking-success-message">{actionMessage}</p>}
         <div className="booking-filters"><label className="booking-search">Search this page<input type="search" value={search} onChange={changeFilter(setSearch)} placeholder="Booking, customer, or vehicle" /></label>{tab === 'history' && <><label>Status<select value={historyStatus} onChange={changeFilter(setHistoryStatus)}><option value="">All history</option><option value="Completed">Completed</option><option value="Cancelled">Cancelled</option></select></label><label>From<input type="date" value={dateFrom} disabled={!hasStaffList} onChange={changeFilter(setDateFrom)} /></label><label>To<input type="date" value={dateTo} disabled={!hasStaffList} onChange={changeFilter(setDateTo)} /></label><label>Customer ID<input value={customerFilter} disabled={!hasStaffList} onChange={changeFilter(setCustomerFilter)} /></label><label>Vehicle ID<input value={vehicleFilter} disabled={!hasStaffList} onChange={changeFilter(setVehicleFilter)} /></label></>}</div>

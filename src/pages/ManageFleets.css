@@ -30,7 +30,7 @@
 .fleet-section-kicker {
   margin: 0 0 5px;
   color: #879398;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .14em;
 }
@@ -39,7 +39,7 @@
 .fleet-detail-heading h2 {
   margin: 0;
   color: #2d3e44;
-  font: 700 18px/1.25 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
+  font: 700 21px/1.25 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 .fleet-table-heading h2 span {
@@ -52,7 +52,7 @@
   border-radius: 999px;
   color: #66777c;
   background: #eef2f2;
-  font: 600 11px/1 'DM Sans', 'Segoe UI', sans-serif;
+  font: 600 14px/1 'DM Sans', 'Segoe UI', sans-serif;
   vertical-align: 2px;
 }
 
@@ -100,7 +100,7 @@
   color: #35474d;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .fleet-search input::placeholder {
@@ -115,7 +115,7 @@
   border-radius: 6px;
   color: #526268;
   background: #fff;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .fleet-table-scroll {
@@ -126,14 +126,14 @@
   width: 100%;
   min-width: 750px;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .fleet-table th {
   padding: 12px 14px;
   border-bottom: 1px solid #e6ecec;
   color: #829095;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .1em;
   text-align: left;
@@ -220,13 +220,13 @@
   overflow: hidden;
   max-width: 220px;
   color: #2d3e44;
-  font-size: 12px;
+  font-size: 15px;
   text-overflow: ellipsis;
 }
 
 .fleet-vehicle-copy small {
   color: #7a888d;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .fleet-status-pill {
@@ -237,7 +237,7 @@
   border-radius: 999px;
   color: #68777d;
   background: #eef1f2;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -267,7 +267,7 @@
   border-top: 1px solid #edf1f1;
   color: #7b898e;
   background: #fbfcfc;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .fleet-empty,
@@ -279,14 +279,14 @@
   justify-items: center;
   gap: 6px;
   color: #77868b;
-  font-size: 12px;
+  font-size: 15px;
   text-align: center;
 }
 
 .fleet-empty strong,
 .fleet-detail-empty strong {
   color: #34474d;
-  font-size: 14px;
+  font-size: 17px;
 }
 
 .fleet-empty button {
@@ -297,7 +297,7 @@
   border-radius: 5px;
   color: #526268;
   background: #fff;
-  font-size: 11px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -314,7 +314,7 @@
   align-items: center;
   gap: 6px;
   color: #4b8a72;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: .07em;
 }
@@ -350,14 +350,14 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: #24343b;
-  font: 750 17px/1.2 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
+  font: 750 20px/1.2 'Manrope', 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 .fleet-detail-top > div > span {
   display: block;
   margin-top: 5px;
   color: #66777c;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .fleet-detail-facts {
@@ -379,7 +379,7 @@
 .fleet-detail-facts span {
   display: block;
   color: #66777c;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .fleet-detail-facts strong {
@@ -387,7 +387,7 @@
   margin-top: 6px;
   overflow-wrap: anywhere;
   color: #26383e;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.35;
 }
 

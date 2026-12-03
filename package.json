@@ -24,6 +24,7 @@
     "start": "react-scripts start",
     "start:staging": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/start-staging-frontend.ps1",
     "server": "node server.js",
+    "server:staging": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/start-staging-backend.ps1",
     "prototype": "node prototype/serve.cjs",
     "build": "react-scripts build",
     "test": "react-scripts test",

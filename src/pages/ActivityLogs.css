@@ -36,7 +36,7 @@
   color: #3b5056;
   background: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .logs-export-menu { position: relative; }
@@ -52,7 +52,7 @@
   color: #fff;
   background: #397d61;
   box-shadow: 0 2px 5px rgba(34, 98, 70, .15);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   list-style: none;
@@ -86,7 +86,7 @@
   color: #34484e;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   text-align: left;
   cursor: pointer;
 }
@@ -105,9 +105,9 @@
 
 .logs-export-dialog::backdrop { background: rgba(24, 37, 42, .42); }
 .logs-export-dialog-content { padding: 24px; }
-.logs-export-eyebrow { margin: 0 0 7px; color: #61747a; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
-.logs-export-dialog h2 { margin: 0 0 20px; color: #243b43; font-size: 20px; }
-.logs-export-dialog label { display: block; margin-bottom: 7px; color: #52666c; font-size: 12px; font-weight: 600; }
+.logs-export-eyebrow { margin: 0 0 7px; color: #61747a; font-size: 13px; font-weight: 700; letter-spacing: .12em; }
+.logs-export-dialog h2 { margin: 0 0 20px; color: #243b43; font-size: 23px; }
+.logs-export-dialog label { display: block; margin-bottom: 7px; color: #52666c; font-size: 15px; font-weight: 600; }
 .logs-export-dialog select {
   width: 100%;
   min-width: 0;
@@ -118,7 +118,7 @@
   color: #3b5056;
   background: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 .logs-export-dialog footer { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; }
 .logs-export-dialog footer button {
@@ -127,7 +127,7 @@
   border: 1px solid #dce5e4;
   border-radius: 7px;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -137,14 +137,14 @@
 .logs-export-dialog button:focus-visible, .logs-export-dialog select:focus-visible { outline: 3px solid rgba(57, 125, 97, .25); outline-offset: 2px; }
 .logs-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
 .logs-date-fields label { margin: 0; }
-.logs-date-fields input { display: block; width: 100%; min-width: 0; height: 42px; margin-top: 6px; padding: 0 9px; border: 1px solid #dce5e4; border-radius: 7px; color: #3b5056; background: #fff; font: inherit; font-size: 12px; }
-.logs-date-error { margin: 10px 0 0; color: #a5473f; font-size: 12px; }
+.logs-date-fields input { display: block; width: 100%; min-width: 0; height: 42px; margin-top: 6px; padding: 0 9px; border: 1px solid #dce5e4; border-radius: 7px; color: #3b5056; background: #fff; font: inherit; font-size: 15px; }
+.logs-date-error { margin: 10px 0 0; color: #a5473f; font-size: 15px; }
 
 .logs-summary {
   min-height: 45px;
   padding: 13px 20px 10px;
   color: #66787d;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .logs-columns,
@@ -159,7 +159,7 @@
   border-block: 1px solid #e9eeee;
   color: #63757a;
   background: #f8fafa;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: .1em;
 }
@@ -171,7 +171,7 @@
   border-radius: 7px;
   color: #8b352e;
   background: #fff8f6;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.45;
 }
 
@@ -191,7 +191,7 @@
   align-items: start;
   padding: 16px 20px;
   border-bottom: 1px solid #eff2f2;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .logs-row:last-child {
@@ -200,13 +200,13 @@
 
 .logs-time {
   color: #718086;
-  font-size: 12px;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 
 .logs-unit { display: grid; gap: 4px; }
-.logs-unit strong { color: #33484f; font-size: 13px; }
-.logs-unit span { color: #718086; font-size: 12px; }
+.logs-unit strong { color: #33484f; font-size: 16px; }
+.logs-unit span { color: #718086; font-size: 15px; }
 .logs-print-only { display: none; }
 .logs-person { min-width: 0; overflow-wrap: anywhere; color: #34474d; }
 
@@ -220,7 +220,7 @@
 .logs-empty {
   padding: 38px 20px;
   color: #697a80;
-  font-size: 14px;
+  font-size: 17px;
   text-align: center;
 }
 
@@ -236,7 +236,7 @@
   color: #286347;
   background: #f4fbf6;
   box-shadow: 0 8px 24px rgba(20, 50, 36, .12);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .logs-print-header { display: none; }
@@ -250,15 +250,15 @@
   .main-content, .app-content { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .logs-card { overflow: visible !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
   .logs-print-header { display: block !important; margin-bottom: 20px; color: #24343b; }
-  .logs-print-header p { margin: 0 0 9px; color: #52656b; font-size: 10pt; font-weight: 700; letter-spacing: .1em; }
-  .logs-print-header h1 { margin: 0 0 8px; font-size: 20pt; }
-  .logs-print-header > div { color: #53656b; font-size: 10pt; }
+  .logs-print-header p { margin: 0 0 9px; color: #52656b; font-size: 12.25pt; font-weight: 700; letter-spacing: .1em; }
+  .logs-print-header h1 { margin: 0 0 8px; font-size: 22.25pt; }
+  .logs-print-header > div { color: #53656b; font-size: 12.25pt; }
   .logs-columns, .logs-row { display: grid !important; grid-template-columns: 19% 17% 22% 42% !important; gap: 10px; }
   .logs-print-only { display: block !important; }
   .logs-columns { border: 1px solid #cbd4d4; color: #24343b; background: #eef3f1 !important; print-color-adjust: exact; }
   .logs-list { overflow: visible; border: 1px solid #cbd4d4; border-radius: 0; box-shadow: none; }
   .logs-row { padding: 10px; break-inside: avoid; }
-  .logs-time, .logs-unit strong, .logs-unit span, .logs-person, .logs-text { color: #24343b !important; font-size: 10pt; }
+  .logs-time, .logs-unit strong, .logs-unit span, .logs-person, .logs-text { color: #24343b !important; font-size: 12.25pt; }
 }
 
 @media (max-width: 560px) {

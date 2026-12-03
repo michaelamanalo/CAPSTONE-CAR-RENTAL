@@ -29,8 +29,8 @@ async function mockFetch(url, options = {}) {
   return response(404, {});
 }
 
-async function withServer(t, env = {}) {
-  const server = createApiServer({ env: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-key', BOOKING_ENGINE_ENABLED: 'true', ...env }, fetchImpl: mockFetch });
+async function withServer(t, env = {}, fetchImpl = mockFetch) {
+  const server = createApiServer({ env: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-key', BOOKING_ENGINE_ENABLED: 'true', ...env }, fetchImpl });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   return `http://127.0.0.1:${server.address().port}`;
@@ -75,6 +75,43 @@ test('staff list route requires staff and forwards bounded filters through calle
   assert.equal(rpcCalls[0].headers.Authorization, 'Bearer valid');
 });
 
+test('all inspected booking read routes reject missing authentication', async t => {
+  const base = await withServer(t);
+  const paths = [
+    '/api/session',
+    '/api/booking-engine/status',
+    '/api/staff/bookings',
+    `/api/staff/bookings/${BOOKING_ID}`,
+    '/api/bookings',
+    '/api/vehicles',
+  ];
+
+  for (const path of paths) {
+    const response = await fetch(`${base}${path}`);
+    assert.equal(response.status, 401, `${path} must require authentication`);
+    assert.equal((await response.json()).error.code, 'UNAUTHENTICATED');
+  }
+});
+
+test('staff booking reads remain available with the booking write engine disabled', async t => {
+  role = 'staff'; rpcCalls = []; rpcReply = { bookings: [], total_count: 0 };
+  const base = await withServer(t, { BOOKING_ENGINE_ENABLED: 'false' });
+  const read = await fetch(`${base}/api/staff/bookings`, { headers: { Authorization: 'Bearer valid' } });
+
+  assert.equal(read.status, 200);
+  assert.deepEqual((await read.json()).data, []);
+  assert.equal(rpcCalls[0].name, 'gfleet_booking_staff_list');
+
+  const write = await fetch(`${base}/api/staff/bookings`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json', 'Idempotency-Key': 'booking-test-0001' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(write.status, 503);
+  assert.equal((await write.json()).error.code, 'BOOKING_ENGINE_DISABLED');
+  assert.equal(rpcCalls.length, 1);
+});
+
 test('staff create rejects extra fields and requires an idempotency key', async t => {
   role = 'staff'; rpcCalls = []; rpcReply = { replayed: false, booking: { booking_id: BOOKING_ID } };
   const base = await withServer(t);
@@ -112,39 +149,133 @@ test('customer identity is denied by staff-only reads and detail is returned thr
 });
 
 test('engine status uses a read-only RPC and reports both independent switches', async t => {
-  rpcCalls = []; role = 'staff'; rpcReply = { enabled: false, staff_rpcs_ready: true };
+  rpcCalls = []; role = 'staff'; rpcReply = { enabled: false, staff_rpcs_ready: true, customer_create_ready: true };
   const base = await withServer(t, { BOOKING_ENGINE_ENABLED: 'false' });
   const response = await fetch(`${base}/api/booking-engine/status`, { headers: { Authorization: 'Bearer valid' } });
   assert.equal(response.status, 200);
   assert.equal(rpcCalls[0].name, 'gfleet_booking_engine_status');
-  assert.deepEqual((await response.json()).data, { node_enabled: false, database_enabled: false, staff_rpcs_ready: true, customer_create_ready: false });
+  assert.deepEqual((await response.json()).data, { node_enabled: false, database_enabled: false, staff_rpcs_ready: true, customer_create_ready: true });
 });
 
-test('new walk-in customer creation is staff-only and calls the dedicated restricted RPC', async t => {
-  role = 'customer'; rpcCalls = [];
-  rpcReply = { customer_id: PROFILE_ID, name: 'Walk-in Customer', email: null, phone_number: '09170000000', auth_user_id: null };
-  const base = await withServer(t);
-  const options = { method: 'POST', headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Walk-in Customer', phone_number: '09170000000' }) };
-  const denied = await fetch(`${base}/api/staff/customers`, options);
-  assert.equal(denied.status, 403);
-  assert.equal(rpcCalls.length, 0);
+test('an undeployed booking RPC is reported distinctly from a database connection failure', async t => {
   role = 'staff';
-  const created = await fetch(`${base}/api/staff/customers`, options);
-  assert.equal(created.status, 201);
-  assert.equal(rpcCalls[0].name, 'gfleet_booking_customer_create');
-  assert.equal(rpcCalls[0].body.p_phone_number, '09170000000');
-  assert.equal((await created.json()).data.auth_user_id, null);
+  const rpcUnavailableFetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/auth/v1/user') return response(200, { id: AUTH_ID });
+    if (parsed.pathname === '/rest/v1/USERS') return response(200, [{ user_id: PROFILE_ID, auth_user_id: AUTH_ID, role: 'staff', is_active: true }]);
+    if (parsed.pathname === '/rest/v1/rpc/gfleet_booking_staff_list') {
+      return response(404, { code: 'PGRST202', message: 'function not found' });
+    }
+    return response(404, {});
+  };
+  const base = await withServer(t, {}, rpcUnavailableFetch);
+  const unavailable = await fetch(`${base}/api/staff/bookings`, { headers: { Authorization: 'Bearer valid' } });
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).error.code, 'RPC_UNAVAILABLE');
+
+  const databaseUnavailableFetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/auth/v1/user') return response(200, { id: AUTH_ID });
+    if (parsed.pathname === '/rest/v1/USERS') return response(200, [{ user_id: PROFILE_ID, auth_user_id: AUTH_ID, role: 'staff', is_active: true }]);
+    throw new TypeError('database connection unavailable');
+  };
+  const disconnectedBase = await withServer(t, {}, databaseUnavailableFetch);
+  const disconnected = await fetch(`${disconnectedBase}/api/staff/bookings`, { headers: { Authorization: 'Bearer valid' } });
+  assert.equal(disconnected.status, 503);
+  assert.equal((await disconnected.json()).error.code, 'DATABASE_UNAVAILABLE');
 });
 
-test('new walk-in customer writes remain blocked while the Node booking switch is off', async t => {
+test('admin and staff can create walk-in customer profiles while the booking engine is disabled', async t => {
+  role = 'staff'; rpcCalls = [];
+  rpcReply = { customer_id: PROFILE_ID, name: 'Walk-in Customer', email: null, phone_number: '09170000000', auth_user_id: null };
+  const base = await withServer(t, { BOOKING_ENGINE_ENABLED: 'false' });
+  const create = (headers = { Authorization: 'Bearer valid', 'Content-Type': 'application/json' }, body = { name: 'Walk-in Customer', phone_number: '09170000000' }) => fetch(`${base}/api/staff/customers`, {
+    method: 'POST', headers, body: JSON.stringify(body),
+  });
+
+  assert.equal((await create({ 'Content-Type': 'application/json' })).status, 401);
+  role = 'customer';
+  assert.equal((await create()).status, 403);
+  assert.equal(rpcCalls.length, 0);
+
+  for (const staffRole of ['admin', 'staff']) {
+    role = staffRole;
+    const created = await create();
+    assert.equal(created.status, 201);
+    const payload = await created.json();
+    assert.equal(payload.data.customer_id, PROFILE_ID);
+    assert.equal(payload.data.auth_user_id, null);
+    assert.equal(rpcCalls.at(-1).name, 'gfleet_booking_customer_create');
+    assert.equal(rpcCalls.at(-1).body.p_name, 'Walk-in Customer');
+    assert.equal(rpcCalls.at(-1).body.p_phone_number, '09170000000');
+    assert.equal(rpcCalls.at(-1).headers.Authorization, 'Bearer valid');
+  }
+});
+
+test('walk-in customer creation rejects invalid details before calling the RPC', async t => {
   role = 'staff'; rpcCalls = [];
   const base = await withServer(t, { BOOKING_ENGINE_ENABLED: 'false' });
-  const response = await fetch(`${base}/api/staff/customers`, {
+  const invalidBodies = [
+    { name: ' ', phone_number: '09170000000' },
+    { name: 'Walk-in Customer', phone_number: 'x'.repeat(41) },
+    { name: 'Walk-in Customer', unexpected: true },
+  ];
+  for (const body of invalidBodies) {
+    const response = await fetch(`${base}/api/staff/customers`, {
+      method: 'POST', headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error.code, 'INVALID_BODY');
+  }
+  assert.equal(rpcCalls.length, 0);
+});
+
+test('duplicate customer creation returns the safe conflict instead of a success-shaped response', async t => {
+  const duplicateFetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/auth/v1/user') return response(200, { id: AUTH_ID });
+    if (parsed.pathname === '/rest/v1/USERS') return response(200, [{ user_id: PROFILE_ID, auth_user_id: AUTH_ID, role: 'staff', is_active: true }]);
+    if (parsed.pathname === '/rest/v1/rpc/gfleet_booking_customer_create') {
+      return response(400, { code: 'P0001', message: 'GFLEET_CUSTOMER_EXISTS' });
+    }
+    return response(404, {});
+  };
+  const base = await withServer(t, { BOOKING_ENGINE_ENABLED: 'false' }, duplicateFetch);
+  const apiResponse = await fetch(`${base}/api/staff/customers`, {
     method: 'POST', headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Walk-in Customer', phone_number: '09170000000' }),
   });
-  assert.equal(response.status, 503);
-  assert.equal(rpcCalls.length, 0);
+  assert.equal(apiResponse.status, 409);
+  assert.equal((await apiResponse.json()).error.code, 'CUSTOMER_EXISTS');
+});
+
+test('booking transaction endpoints stay disabled while customer creation is allowed', async t => {
+  role = 'staff'; rpcCalls = [];
+  rpcReply = { customer_id: PROFILE_ID, name: 'Walk-in Customer', email: null, phone_number: '09170000000', auth_user_id: null };
+  const base = await withServer(t, { BOOKING_ENGINE_ENABLED: 'false' });
+  const customer = await fetch(`${base}/api/staff/customers`, {
+    method: 'POST', headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Walk-in Customer', phone_number: '09170000000' }),
+  });
+  assert.equal(customer.status, 201);
+  assert.equal(rpcCalls.length, 1);
+
+  const paths = [
+    ['/api/bookings', { customer_id: PROFILE_ID }],
+    ['/api/staff/bookings', { customer_id: PROFILE_ID }],
+    ...['approve', 'reject', 'cancel', 'pickup', 'return'].map(action => [`/api/bookings/${BOOKING_ID}/${action}`, {}]),
+  ];
+  for (const [path, body] of paths) {
+    const response = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 503, `${path} must remain blocked`);
+    assert.equal((await response.json()).error.code, 'BOOKING_ENGINE_DISABLED');
+  }
+  assert.equal(rpcCalls.length, 1);
 });
 
 test('route history uses assigned vehicle and actual rental bounds, sorted by timestamp', async t => {

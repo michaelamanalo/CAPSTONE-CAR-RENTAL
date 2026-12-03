@@ -37,7 +37,7 @@
   border-radius: 50%;
   color: #8a5b37;
   background: #f8f1e8;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -48,7 +48,7 @@
 
 .staff-name {
   color: #2d3e44;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -56,7 +56,7 @@
 .staff-email {
   margin-top: 4px;
   color: #718086;
-  font-size: 11px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 
@@ -66,7 +66,7 @@
   padding: 4px 9px;
   align-items: center;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   text-transform: capitalize;
 }

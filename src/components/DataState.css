@@ -25,7 +25,7 @@
   padding: 1px 5px;
   border-radius: 4px;
   font-family: var(--font-mono);
-  font-size: 0.85em;
+  font-size: calc(0.85em + 3px);
 }
 
 .data-state--empty {

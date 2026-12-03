@@ -32,7 +32,7 @@ test('renders the semantic booking tabs and keeps missing customer details expli
 });
 
 test('does not loop when the staff list RPC is unavailable and the legacy booking list succeeds', async () => {
-  getStaffBookings.mockResolvedValue({ success: false, error: { code: 'NOT_FOUND', message: 'Staff RPC unavailable' } });
+  getStaffBookings.mockResolvedValue({ success: false, error: { code: 'RPC_UNAVAILABLE', message: 'Staff RPC unavailable' } });
   getBookings.mockResolvedValue({ success: true, data: [{ booking_id: 'fallback-booking', customer_id: 'customer-1', vehicle_id: 'vehicle-1', booking_status: 'Pending' }] });
   render(<React.StrictMode><Bookings /></React.StrictMode>);
 
@@ -41,14 +41,89 @@ test('does not loop when the staff list RPC is unavailable and the legacy bookin
   expect(getStaffBookings).toHaveBeenCalledTimes(2);
 });
 
+test('authentication rejection does not trigger an unscoped legacy-list fallback', async () => {
+  getStaffBookings.mockResolvedValue({ success: false, error: { code: 'FORBIDDEN', message: 'Staff access denied.' } });
+  render(<Bookings />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Staff access denied.');
+  expect(getBookings).not.toHaveBeenCalled();
+});
+
+test('legacy fallback failures display their own network error, not an RPC deployment error', async () => {
+  getStaffBookings.mockResolvedValue({ success: false, error: { code: 'RPC_UNAVAILABLE', message: 'Staff RPC unavailable' } });
+  getBookings.mockResolvedValue({ success: false, error: { code: 'BACKEND_UNAVAILABLE', message: 'Backend could not be reached.' } });
+  render(<Bookings />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Backend could not be reached.');
+});
+
 test('does not refetch repeatedly when both booking list endpoints fail', async () => {
-  getStaffBookings.mockResolvedValue({ success: false, error: { message: 'Staff RPC unavailable' } });
+  getStaffBookings.mockResolvedValue({ success: false, error: { code: 'RPC_UNAVAILABLE', message: 'Staff RPC unavailable' } });
   getBookings.mockResolvedValue({ success: false, error: { message: 'Booking API unavailable' } });
   render(<React.StrictMode><Bookings /></React.StrictMode>);
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('Staff RPC unavailable');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Booking API unavailable');
+  expect(getBookings).toHaveBeenCalledTimes(2);
   await new Promise(resolve => setTimeout(resolve, 40));
   expect(getStaffBookings).toHaveBeenCalledTimes(2);
+});
+
+test('empty authorized booking results render a legitimate empty state', async () => {
+  getStaffBookings.mockResolvedValue({ success: true, data: [], meta: { total_count: 0 } });
+  render(<Bookings />);
+
+  expect(await screen.findByText('No bookings match these filters on this page.')).toBeInTheDocument();
+});
+
+test('staff can register walk-in customers with transactions disabled but cannot submit the booking', async () => {
+  getBookingEngineStatus.mockResolvedValue({ success: true, data: { node_enabled: false, database_enabled: false, staff_rpcs_ready: true, customer_create_ready: true } });
+  getVehicles.mockResolvedValue({ success: true, data: [{ vehicle_id: 'vehicle-1', brand: 'Toyota', model_name: 'Vios', plate_number: 'ABC-123', rental_rate_per_day: 2000 }] });
+  require('../services/api').createBookingCustomer.mockResolvedValue({ success: true, data: { customer_id: 'new-customer', name: 'Walk-in June', auth_user_id: null } });
+  render(<Bookings />);
+
+  expect(await screen.findByText('booking-1')).toBeInTheDocument();
+  expect(getStaffBookings).toHaveBeenCalled();
+  expect(screen.getByRole('status')).toHaveTextContent('customer registration is controlled separately');
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Add Walk-in Booking' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search existing customer' }), 'June');
+  await waitFor(() => expect(require('../services/api').searchBookingCustomers).toHaveBeenCalledWith('June'));
+  await userEvent.click(screen.getByRole('button', { name: 'New walk-in customer' }));
+  expect(await screen.findByText(/registration is available\. Booking submission remains disabled/)).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('Customer name'), 'Walk-in June');
+  await userEvent.type(screen.getByLabelText('Contact number'), '09170000000');
+  const createCustomer = screen.getByRole('button', { name: 'Create and select customer' });
+  expect(createCustomer).toBeEnabled();
+  await userEvent.click(createCustomer);
+  expect(await screen.findByText('Walk-in customer profile created and selected. It is not linked to a sign-in account.')).toBeInTheDocument();
+  expect(require('../services/api').createBookingCustomer).toHaveBeenCalledWith({ name: 'Walk-in June', email: '', phone_number: '09170000000' });
+  expect(screen.getByText('Selected customer: Walk-in June')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await userEvent.selectOptions(screen.getByLabelText('Vehicle'), 'vehicle-1');
+  fireEvent.change(screen.getByLabelText('Pickup date'), { target: { value: '2027-01-10' } });
+  fireEvent.change(screen.getByLabelText('Return date'), { target: { value: '2027-01-11' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Review' }));
+  expect(screen.getByRole('heading', { name: 'Review & Create' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Create booking request' })).toBeDisabled();
+  expect(require('../services/api').createStaffBooking).not.toHaveBeenCalled();
+});
+
+test('duplicate customer registration remains an error and does not select a customer', async () => {
+  getBookingEngineStatus.mockResolvedValue({ success: true, data: { node_enabled: false, database_enabled: false, staff_rpcs_ready: true, customer_create_ready: true } });
+  require('../services/api').createBookingCustomer.mockResolvedValue({
+    success: false,
+    error: { code: 'CUSTOMER_EXISTS', message: 'An active customer profile already uses this contact number. Search for and select that customer.' },
+  });
+  render(<Bookings />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Add Walk-in Booking' }));
+  await userEvent.click(screen.getByRole('button', { name: 'New walk-in customer' }));
+  await userEvent.type(screen.getByLabelText('Customer name'), 'Walk-in June');
+  await userEvent.type(screen.getByLabelText('Contact number'), '09170000000');
+  await userEvent.click(screen.getByRole('button', { name: 'Create and select customer' }));
+
+  expect(await screen.findByText(/already uses this contact number/)).toBeInTheDocument();
+  expect(screen.queryByText(/Selected customer:/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
 });
 
 test('switching tabs fetches each list view once and settles without repeat requests', async () => {
@@ -88,7 +163,7 @@ test('walk-in account creation and booking submission stay disabled until approv
   render(<Bookings />);
   await userEvent.click(await screen.findByRole('tab', { name: 'Add Walk-in Booking' }));
   await userEvent.click(screen.getByRole('button', { name: 'New walk-in customer' }));
-  expect(await screen.findByText('New customer profile creation is disabled until its staff-authorized RPC proposal is approved and deployed.')).toBeInTheDocument();
+  expect(await screen.findByText('Walk-in customer registration is unavailable because its staff-authorized database RPC is unavailable.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Create and select customer' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
 });
