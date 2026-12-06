@@ -7,6 +7,7 @@ import '../../../../core/utils/format_pesos.dart';
 import '../../domain/local_booking.dart';
 import '../rental_shop.dart';
 import 'booking_summary.dart';
+import 'reservation_countdown.dart';
 import '../../../emergency/presentation/emergency_controller.dart';
 import '../booking_details_screen.dart';
 import '../../../navigation/presentation/navigation_controller.dart';
@@ -67,6 +68,7 @@ class BookingCard extends StatelessWidget {
               Text('Estimated total: ${formatPesos(booking.quote.totalPesos)}'),
               const Text(rentalShopArrangement),
               Text('Status: ${booking.status}'),
+              if (booking.isHold) ReservationCountdown(bookingId: booking.id),
               const Text('Not a real reservation.'),
               Text(
                 'View booking details',

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../profile/presentation/customer_entry_gate.dart';
+import '../../profile/customer_profile_controller.dart';
 
 import '../../../core/location/phone_location_service.dart';
 import '../../../core/location/geolocator_phone_location_service.dart';
@@ -46,15 +47,19 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomerEntryGate(
     demoSession: demoSession,
-    builder: (_) => _HomeContent(
+    builder: (context) => _HomeContent(
+      key: ValueKey(widgetOwner(context)),
       demoSession: demoSession,
       locationService: locationService,
     ),
   );
+
+  Object? widgetOwner(BuildContext context) =>
+      demoSession ?? CustomerProfileScope.maybeOf(context)?.owner?.userId;
 }
 
 class _HomeContent extends StatefulWidget {
-  const _HomeContent({this.demoSession, this.locationService});
+  const _HomeContent({super.key, this.demoSession, this.locationService});
   final DemoCustomerSession? demoSession;
   final PhoneLocationService? locationService;
   @override
@@ -88,6 +93,9 @@ class _HomeScreenState extends State<_HomeContent> {
     if (_bookings == null) {
       _bookings = BookingScope.read(context);
       _bookingVisitId = _bookings!.startVisit(
+        customerId: widget.demoSession != null
+            ? null
+            : CustomerProfileScope.maybeOf(context)?.owner?.userId,
         developmentAllowed: () =>
             kDebugMode && !_leavingHome && _auth?.identity?.isBackend != true,
       );
@@ -134,6 +142,7 @@ class _HomeScreenState extends State<_HomeContent> {
       _notifications!.load();
       _development!.addListener(_syncMessageFixtures);
       _messaging!.load();
+      _bookings!.refresh().catchError((Object _) {});
     }
   }
 
@@ -155,7 +164,7 @@ class _HomeScreenState extends State<_HomeContent> {
         category: NotificationCategory.booking,
         title: 'Mock booking saved locally',
         body:
-            '${booking.id} is stored for this visit only. No staff approval or real reservation.',
+            '${booking.id} is saved locally. View My Bookings for its current reservation status. No staff approval.',
         reference: NotificationReference(
           NotificationDestination.booking,
           booking.id,

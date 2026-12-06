@@ -28,6 +28,9 @@ class MockCustomerAuthRepository implements CustomerAuthRepository {
     return identity = const CustomerIdentity('MOCK-CUSTOMER', isBackend: false);
   }
 
+  @override
+  Future<void> signOut() async => emit(null);
+
   void emit(CustomerIdentity? value) {
     identity = value;
     _changes.add(value);

@@ -1,3 +1,4 @@
+import 'reservation_test_support.dart';
 import 'customer_profile_test_support.dart';
 
 import 'package:flutter/material.dart';
@@ -39,11 +40,11 @@ void main() {
   );
 
   testWidgets(
-    'Booking cards use the stored reference, vehicle, schedule, quote and Local mock status',
+    'Booking cards use the stored reference, vehicle, schedule, quote and Awaiting payment status',
     (tester) async {
       await openBookings(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
       expect(find.text('Reference: MOCK-000001'), findsOneWidget);
       expect(find.text('Toyota Vios'), findsOneWidget);
@@ -52,7 +53,7 @@ void main() {
       expect(find.textContaining('January 3, 2040'), findsOneWidget);
       expect(find.textContaining('3:45 PM'), findsOneWidget);
       expect(find.text('Estimated total: ₱3,600'), findsOneWidget);
-      expect(find.text('Status: Local mock'), findsOneWidget);
+      expect(find.text('Status: Awaiting payment'), findsOneWidget);
       expect(find.text('Pickup and return: Rental Shop.'), findsOneWidget);
       expect(find.text('Not a real reservation.'), findsOneWidget);
       expect(find.byKey(const ValueKey('MOCK-000001')), findsOneWidget);
@@ -69,12 +70,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await openBookings(tester);
     final store = currentStore(tester);
-    for (final year in [2031, 2033, 2032, 2033]) {
-      store.confirm(
-        exampleDraft(),
-        visitId: store.visitId,
-        now: DateTime(year),
-      );
+    for (final year in [2020, 2022, 2021, 2022]) {
+      await expiredHistory(store, exampleDraft(), createdAt: DateTime(year));
     }
     await tester.pumpAndSettle();
     final tops = [
@@ -103,7 +100,7 @@ void main() {
       await openBookings(tester);
       final store = currentStore(tester);
       expect(find.text('No bookings yet'), findsOneWidget);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
       expect(find.text('Reference: MOCK-000001'), findsOneWidget);
       expect(
@@ -119,8 +116,8 @@ void main() {
     (tester) async {
       await openBookings(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await expiredHistory(store, exampleDraft());
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
       await tapVisible(tester, find.byKey(const ValueKey('MOCK-000002')));
       expect(find.text('Booking details'), findsOneWidget);
@@ -142,7 +139,7 @@ void main() {
     (tester) async {
       await openBookings(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
       await tapVisible(tester, find.byKey(const ValueKey('MOCK-000001')));
       store.endVisit();
@@ -159,20 +156,20 @@ void main() {
     },
   );
 
-  testWidgets('Guest Home termination and re-entry starts with an empty list', (
+  testWidgets('Local customer Home re-entry restores the saved hold', (
     tester,
   ) async {
     await openBookings(tester);
     final store = currentStore(tester);
-    store.confirm(exampleDraft(), visitId: store.visitId);
+    await store.confirm(exampleDraft(), visitId: store.visitId);
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(store.bookings, isEmpty);
     await enterCustomerHome(tester);
     await chooseTab(tester, 'Bookings');
-    expect(find.text('No bookings yet'), findsOneWidget);
-    expect(find.textContaining('MOCK-000001'), findsNothing);
+    expect(find.text('No bookings yet'), findsNothing);
+    expect(find.textContaining('MOCK-000001'), findsOneWidget);
   });
 
   testWidgets(
@@ -180,7 +177,7 @@ void main() {
     (tester) async {
       await openDemo(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Bookings');
       expect(find.text('Reference: MOCK-000001'), findsOneWidget);
       expect(find.text('DEMO').hitTestable(), findsOneWidget);
@@ -231,7 +228,7 @@ void main() {
         await openDemo(tester);
         final store = currentStore(tester);
         for (var i = 0; i < 12; i++) {
-          store.confirm(exampleDraft(), visitId: store.visitId);
+          await expiredHistory(store, exampleDraft());
         }
         await chooseTab(tester, 'Bookings');
         tester.view.physicalSize = const Size(320, 568);

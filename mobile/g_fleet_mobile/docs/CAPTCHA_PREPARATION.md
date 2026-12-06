@@ -1,4 +1,9 @@
-# CAPTCHA and Turnstile integration — Task 024.2
+# Retired CAPTCHA preparation — historical Task 024.2
+
+> Superseded on December 3, 2026 by `TASK_024_2_REMOVAL_REPORT.md`. The Flutter
+> CAPTCHA/WebView integration described below has been removed. This document is
+> retained as historical Task 024.2 design context only; it is not an active
+> setup guide. No provider keys or Supabase settings were created or changed.
 
 Date: December 2, 2026 (Asia/Manila). Flutter integration is implemented;
 Cloudflare/Supabase dashboard setup and physical-device compatibility testing

@@ -7,6 +7,7 @@ import 'booking_scope.dart';
 import 'widgets/booking_page.dart';
 import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
+import 'widgets/reservation_countdown.dart';
 
 class BookingReviewScreen extends StatefulWidget {
   const BookingReviewScreen({
@@ -27,6 +28,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   LocalBooking? _booking;
   String? _error;
   bool _leaving = false;
+  bool _submitting = false;
 
   void _leave(bool confirmed) {
     if (_leaving || !mounted) return;
@@ -37,28 +39,47 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _store ??= BookingScope.read(context);
+    if (_store == null) {
+      _store = BookingScope.read(context);
+      _store!.addListener(_refresh);
+    }
     _visitId ??= _store!.visitId;
   }
 
-  void _confirm() {
-    if (_booking != null) return;
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_refresh);
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (_booking != null || _submitting) return;
+    setState(() => _submitting = true);
     try {
-      final booking = _store!.confirm(widget.draft, visitId: _visitId!);
+      final booking = await _store!.confirm(widget.draft, visitId: _visitId!);
+      if (!mounted) return;
       setState(() {
         _booking = booking;
         _error = null;
       });
     } on ArgumentError catch (error) {
+      if (!mounted) return;
       setState(() => _error = error.message.toString());
     } on StateError catch (error) {
+      if (!mounted) return;
       setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final invalid = BookingStore.validationError(widget.draft, DateTime.now());
+    final invalid = BookingStore.validationError(widget.draft, _store!.clock());
     return PopScope<Object?>(
       canPop: _booking == null,
       onPopInvokedWithResult: (didPop, result) {
@@ -69,7 +90,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         isDemo: widget.isDemo,
         children: [
           const Text(
-            'Sample data only. No actual reservation, payment, or staff approval is created.',
+            'Local prototype only. No actual reservation with the rental shop, payment, or staff approval is created.',
           ),
           const Text(rentalShopArrangement),
           const Text(rentalShopVisit),
@@ -80,10 +101,13 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             Text('Reference: ${_booking!.id}'),
-            Text('Status: ${_booking!.status}'),
+            Text(
+              'Status: ${_store!.findById(_booking!.id)?.status ?? _booking!.status}',
+            ),
+            ReservationCountdown(bookingId: _booking!.id),
             BookingSummary(draft: _booking!.draft, quote: _booking!.quote),
             const Text(
-              'Stored only in memory for this Home visit. View your local examples in My Bookings.',
+              'Saved on this device for your local customer profile. View your hold in My Bookings. Demo records last for this visit only.',
             ),
             FilledButton(
               onPressed: () => _leave(true),
@@ -94,6 +118,10 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             ),
           ] else ...[
             if (invalid == null) BookingSummary(draft: widget.draft),
+            if (invalid == null)
+              Text(
+                _store!.availabilityError(widget.draft) ?? 'This rental schedule is available locally. Availability is checked again when you submit.',
+              ),
             if (_error != null || invalid != null)
               Text(
                 _error ?? invalid!,
@@ -103,12 +131,14 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               'Temporary estimate: each started 24-hour period at the sample daily rate. No extra fees.',
             ),
             OutlinedButton(
-              onPressed: () => _leave(false),
+              onPressed: _submitting ? null : () => _leave(false),
               child: const Text('Edit Booking'),
             ),
             FilledButton(
-              onPressed: invalid == null ? _confirm : null,
-              child: const Text('Confirm Mock Booking'),
+              onPressed: invalid == null && !_submitting ? _confirm : null,
+              child: Text(
+                _submitting ? 'Saving reservation…' : 'Confirm Mock Booking',
+              ),
             ),
           ],
         ],

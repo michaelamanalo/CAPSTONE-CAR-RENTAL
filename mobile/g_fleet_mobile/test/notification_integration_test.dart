@@ -70,8 +70,8 @@ void main() {
       await openHome(tester);
       final store = currentStore(tester);
       final draft = exampleDraft();
-      store.confirm(draft, visitId: store.visitId);
-      store.confirm(draft, visitId: store.visitId);
+      await store.confirm(draft, visitId: store.visitId);
+      await store.confirm(draft, visitId: store.visitId);
       await tester.pumpAndSettle();
       final center = await openCenter(tester);
       expect(center.controller.unreadCount, 1);
@@ -222,7 +222,7 @@ void main() {
       await tester.pumpAndSettle();
       await enterCustomerHome(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
       final old = await openCenter(tester);
       repo.emit(const CustomerIdentity('a', isBackend: false));

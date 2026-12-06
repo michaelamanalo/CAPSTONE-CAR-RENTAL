@@ -45,7 +45,7 @@ void main() {
       expect(find.text('Offline: no network interface'), findsOneWidget);
       await enterCustomerHome(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Messages');
       await tapVisible(tester, find.text('SGT Car Rentals'));
       final c = tester.widget<ChatScreen>(find.byType(ChatScreen)).controller;

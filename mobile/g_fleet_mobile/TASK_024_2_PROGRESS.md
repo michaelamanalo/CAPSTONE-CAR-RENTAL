@@ -1,5 +1,8 @@
 # Task 024.2 progress
 
+> Superseded on December 3, 2026. The former Flutter CAPTCHA integration was
+> removed; see `TASK_024_2_REMOVAL_REPORT.md` for the current checkpoint.
+
 Status: Flutter implementation and local verification complete; Cloudflare site,
 Supabase CAPTCHA configuration and physical-device validation pending.
 

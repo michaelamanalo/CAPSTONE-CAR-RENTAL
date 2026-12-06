@@ -124,3 +124,4 @@ No persistent Gradle/JDK setting was changed. Gradle installed required SDK35
 and CMake components. Deprecation/native-access warnings remain toolchain notices.
 This verifies debug compilation only. Physical Android and profile/release
 verification remain pending.
+ 

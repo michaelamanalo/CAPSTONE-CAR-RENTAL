@@ -53,8 +53,16 @@ class MyBookingsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const Text(
-                        'Local mock bookings for this Home visit only. No real reservations or payments.',
+                        'Reservations saved on this device for your local customer profile. No real payments. Demo bookings last for this visit only.',
                       ),
+                      if (store.storageError != null) ...[
+                        Text(store.storageError!),
+                        TextButton(
+                          onPressed: () =>
+                              store.refresh().catchError((Object _) {}),
+                          child: const Text('Retry saved reservations'),
+                        ),
+                      ],
                     ],
                   );
                 }
@@ -69,7 +77,7 @@ class MyBookingsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const Text(
-                        'Browse sample vehicles to create a local mock booking. Nothing is reserved.',
+                        'Browse sample vehicles to create a timed local reservation hold.',
                       ),
                       FilledButton(
                         onPressed: onBrowseVehicles,

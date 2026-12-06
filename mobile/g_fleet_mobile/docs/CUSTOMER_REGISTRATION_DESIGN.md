@@ -85,8 +85,9 @@ public.gfleet_customer_register contract and existing USERS owner read policy.
 No live connection or RPC deployment is performed; default config approval stays
 false and local/demo behavior remains local. Backend failures never import or
 fall back to local profiles. SDK auth/history and twenty-second stale-owner guards
-remain. See SUPABASE_BACKEND_HANDOFF.md, CAPTCHA_PREPARATION.md and Batch06 reports
-for pending server approvals and actual mocked verification. created_at without
+remain. See SUPABASE_BACKEND_HANDOFF.md and Batch06 reports for pending server
+approvals and actual mocked verification. The former CAPTCHA preparation is
+retired; see TASK_024_2_REMOVAL_REPORT.md. created_at without
 zone is interpreted as proposed Manila wall-clock time; updated_at is an instant.
 
 ## Task024.1.1 application validation

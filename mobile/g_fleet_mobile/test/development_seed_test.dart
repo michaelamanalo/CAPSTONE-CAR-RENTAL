@@ -23,7 +23,7 @@ void main() {
   final now = DateTime.utc(2026, 11, 27, 10);
   test(
     'deterministic fixtures retain sample rates and stored pricing snapshots',
-    () {
+    () async {
       final first = DevelopmentFixtures.bookings(now);
       final second = DevelopmentFixtures.bookings(now);
       expect(first.map((b) => b.id), second.map((b) => b.id));
@@ -79,54 +79,57 @@ void main() {
     },
   );
 
-  test('load/reset/clear preserve manual bookings and visit ownership', () {
-    final store = BookingStore();
-    final visit = store.startVisit(developmentAllowed: () => true);
-    final controller = DevelopmentSeedController(
-      bookings: store,
-      visitId: visit,
-      referenceTime: now,
-      canSeed: () => true,
-    );
-    final draft = BookingDraft(
-      vehicle: sampleVehicles.first,
-      pickup: now.add(const Duration(days: 1)),
-      returnAt: now.add(const Duration(days: 2)),
-    );
-    final manual = store.confirm(draft, visitId: visit, now: now);
-    expect(controller.messageFixtures, isEmpty);
-    controller.load();
-    final revision = controller.revision;
-    controller.load();
-    expect(controller.revision, revision);
-    expect(store.bookings.length, 4);
-    expect(manual.id, 'MOCK-000001');
-    expect(store.findById('DEV-BOOKING-1'), isNotNull);
-    expect(
-      identical(store.confirm(draft, visitId: visit, now: now), manual),
-      isTrue,
-    );
-    controller.reset();
-    expect(store.bookings.length, 4);
-    controller.clear();
-    expect(store.bookings.single, same(manual));
-    expect(controller.messageFixtures, isEmpty);
-    controller.load();
-    store.endVisit(visitId: visit);
-    expect(controller.available, isFalse);
-    expect(controller.active, isFalse);
-    final next = store.startVisit(developmentAllowed: () => true);
-    controller.reset();
-    expect(store.bookings, isEmpty);
-    expect(next, isNot(visit));
-    controller.dispose();
-    store.dispose();
-  });
+  test(
+    'load/reset/clear preserve manual bookings and visit ownership',
+    () async {
+      final store = BookingStore(clock: () => now);
+      final visit = store.startVisit(developmentAllowed: () => true);
+      final controller = DevelopmentSeedController(
+        bookings: store,
+        visitId: visit,
+        referenceTime: now,
+        canSeed: () => true,
+      );
+      final draft = BookingDraft(
+        vehicle: sampleVehicles.first,
+        pickup: now.add(const Duration(days: 1)),
+        returnAt: now.add(const Duration(days: 2)),
+      );
+      final manual = await store.confirm(draft, visitId: visit, now: now);
+      expect(controller.messageFixtures, isEmpty);
+      controller.load();
+      final revision = controller.revision;
+      controller.load();
+      expect(controller.revision, revision);
+      expect(store.bookings.length, 4);
+      expect(manual.id, 'MOCK-000001');
+      expect(store.findById('DEV-BOOKING-1'), isNotNull);
+      expect(
+        identical(await store.confirm(draft, visitId: visit, now: now), manual),
+        isTrue,
+      );
+      controller.reset();
+      expect(store.bookings.length, 4);
+      controller.clear();
+      expect(store.bookings.single, same(manual));
+      expect(controller.messageFixtures, isEmpty);
+      controller.load();
+      store.endVisit(visitId: visit);
+      expect(controller.available, isFalse);
+      expect(controller.active, isFalse);
+      final next = store.startVisit(developmentAllowed: () => true);
+      controller.reset();
+      expect(store.bookings, isEmpty);
+      expect(next, isNot(visit));
+      controller.dispose();
+      store.dispose();
+    },
+  );
 
   test(
     'store rejects opt-out, changing identity, invalid quote and duplicate IDs',
-    () {
-      final store = BookingStore();
+    () async {
+      final store = BookingStore(clock: () => now);
       var visit = store.startVisit();
       expect(
         () => store.installDevelopmentBookings(
@@ -192,7 +195,7 @@ void main() {
   });
 
   testWidgets('denied development controls do not render', (tester) async {
-    final store = BookingStore();
+    final store = BookingStore(clock: () => now);
     final visit = store.startVisit();
     final controller = DevelopmentSeedController(
       bookings: store,

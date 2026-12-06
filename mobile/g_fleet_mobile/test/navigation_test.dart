@@ -444,7 +444,7 @@ void main() {
     (tester) async {
       await openHome(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Bookings');
       await openStoredBooking(tester, store.bookings.single.id);
       await tapVisible(tester, find.text('Open navigation'));

@@ -14,47 +14,62 @@ void main() {
   late BookingStore store;
   final now = DateTime(2039);
   setUp(() {
-    store = BookingStore();
+    store = BookingStore(clock: () => now);
     store.startVisit();
   });
   tearDown(() => store.dispose());
 
   test(
     'Confirm creates an immutable local record retrievable by stable MOCK ID',
-    () {
+    () async {
       final draft = exampleDraft();
-      final booking = store.confirm(draft, visitId: store.visitId, now: now);
+      final booking = await store.confirm(
+        draft,
+        visitId: store.visitId,
+        now: now,
+      );
       expect(booking.id, 'MOCK-000001');
       expect(identical(booking.draft, draft), isTrue);
       expect(booking.quote.totalPesos, 3600);
       expect(booking.quote.billedDays, 2);
-      expect(booking.status, 'Local mock');
+      expect(booking.status, 'Awaiting payment');
       expect(identical(store.findById('MOCK-000001'), booking), isTrue);
       expect(store.findById('unknown'), isNull);
       expect(() => store.bookings.clear(), throwsUnsupportedError);
     },
   );
-  test('Repeated confirmation returns same record and notifies only once', () {
-    var changes = 0;
-    store.addListener(() => changes++);
-    final draft = exampleDraft();
-    final first = store.confirm(draft, visitId: store.visitId, now: now);
-    final repeated = store.confirm(draft, visitId: store.visitId, now: now);
-    expect(identical(first, repeated), isTrue);
-    expect(store.bookings.length, 1);
-    expect(changes, 1);
-    final second = store.confirm(
-      exampleDraft(),
-      visitId: store.visitId,
-      now: now,
-    );
-    expect(second.id, 'MOCK-000002');
-    expect(first.id, 'MOCK-000001');
-  });
+  test(
+    'Repeated confirmation returns same record and notifies only once',
+    () async {
+      var changes = 0;
+      store.addListener(() => changes++);
+      final draft = exampleDraft();
+      final first = await store.confirm(
+        draft,
+        visitId: store.visitId,
+        now: now,
+      );
+      final repeated = await store.confirm(
+        draft,
+        visitId: store.visitId,
+        now: now,
+      );
+      expect(identical(first, repeated), isTrue);
+      expect(store.bookings.length, 1);
+      expect(changes, 1);
+      final second = await store.confirm(
+        exampleDraft(),
+        visitId: store.visitId,
+        now: now,
+      );
+      expect(second.id, 'MOCK-000001');
+      expect(first.id, 'MOCK-000001');
+    },
+  );
   test(
     'Ending a visit clears records, notifies and rejects further confirmations',
-    () {
-      store.confirm(exampleDraft(), visitId: store.visitId, now: now);
+    () async {
+      await store.confirm(exampleDraft(), visitId: store.visitId, now: now);
       final oldVisit = store.visitId;
       var changes = 0;
       store.addListener(() => changes++);
@@ -70,9 +85,9 @@ void main() {
   );
   test(
     'New Home visit rejects stale review and never reuses an ID within the app',
-    () {
+    () async {
       final oldVisit = store.visitId;
-      store.confirm(exampleDraft(), visitId: oldVisit, now: now);
+      await store.confirm(exampleDraft(), visitId: oldVisit, now: now);
       store.endVisit();
       store.startVisit();
       expect(store.bookings, isEmpty);
@@ -81,12 +96,16 @@ void main() {
         throwsStateError,
       );
       expect(
-        store.confirm(exampleDraft(), visitId: store.visitId, now: now).id,
+        (await store.confirm(
+          exampleDraft(),
+          visitId: store.visitId,
+          now: now,
+        )).id,
         'MOCK-000002',
       );
     },
   );
-  test('Confirmation revalidates future pickup, and return order', () {
+  test('Confirmation revalidates future pickup, and return order', () async {
     for (final draft in [
       exampleDraft(pickup: now),
       exampleDraft(returnAt: DateTime(2039)),
@@ -98,7 +117,11 @@ void main() {
     }
     expect(store.bookings, isEmpty);
     expect(
-      store.confirm(exampleDraft(), visitId: store.visitId, now: now).id,
+      (await store.confirm(
+        exampleDraft(),
+        visitId: store.visitId,
+        now: now,
+      )).id,
       'MOCK-000001',
     );
   });

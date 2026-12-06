@@ -34,8 +34,6 @@ class CustomerAuthNotice extends StatelessWidget {
         'Local preview. Customer authentication is not configured.',
       CustomerAuthStatus.networkUnavailable =>
         'Connection unavailable. You can browse local samples and retry.',
-      CustomerAuthStatus.verificationCancelled =>
-        'Security check cancelled. Retry when you are ready.',
       CustomerAuthStatus.recoveryRequired => 'Your previous identity could not be restored. Retry or ask shop staff for help. Creating a new identity could lose access to earlier records.',
       CustomerAuthStatus.preview => 'Local preview. No backend authentication.',
       _ =>
@@ -48,9 +46,7 @@ class CustomerAuthNotice extends StatelessWidget {
           availability: switch (status) {
             CustomerAuthStatus.configurationUnavailable =>
               ServiceAvailability.notConfigured,
-            CustomerAuthStatus.networkUnavailable ||
-            CustomerAuthStatus.error ||
-            CustomerAuthStatus.verificationCancelled =>
+            CustomerAuthStatus.networkUnavailable || CustomerAuthStatus.error =>
               ServiceAvailability.temporarilyUnavailable,
             CustomerAuthStatus.recoveryRequired =>
               ServiceAvailability.authenticationRequired,

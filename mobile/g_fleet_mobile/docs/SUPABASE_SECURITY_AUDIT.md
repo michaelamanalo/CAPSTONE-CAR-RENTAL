@@ -208,11 +208,10 @@ Do not create Storage buckets or modify Realtime publications in this batch.
 - Owner now has administrator dashboard access.
 
 These settings are the last owner-reported Batch 06 snapshot, not a current
-dashboard read. Task024.2 implements a fail-closed Flutter Turnstile WebView and
-short-lived token supplier; it did not create a Cloudflare widget or change
-Supabase settings. The owner must configure the site key/allowed hostname and
-keep the secret in Supabase. Anonymous auth and CAPTCHA activation, deployment,
-and live verification remain pending Task024.3/backend owner review.
+dashboard read. The former Flutter CAPTCHA challenge was removed by
+TASK_024_2_REMOVAL_REPORT.md; no provider widget, keys, or Supabase settings were
+created or changed. Anonymous auth activation, deployment, and live verification
+remain pending backend owner review. Approval remains false in staging config.
 
 
 

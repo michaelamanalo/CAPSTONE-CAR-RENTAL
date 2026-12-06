@@ -69,7 +69,7 @@ void main() {
       expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
       final store = currentStore(tester);
       final visit = store.visitId;
-      store.confirm(exampleDraft(), visitId: visit);
+      await store.confirm(exampleDraft(), visitId: visit);
       enter(); // A queued callback retained from Landing while Home is active.
       await tester.pumpAndSettle();
       expect(store.visitId, visit);
@@ -78,7 +78,7 @@ void main() {
       expect(find.text('Welcome to G-FLEET'), findsOneWidget);
       enter();
       await tester.pumpAndSettle();
-      expect(store.bookings, isEmpty);
+      expect(store.bookings, hasLength(1));
       expect(store.visitId, isNot(visit));
     },
   );
@@ -130,7 +130,7 @@ void main() {
     (tester) async {
       await openHome(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       final select = tester
           .widget<VehicleDashboard>(find.byType(VehicleDashboard))
           .onVehicleSelected;
@@ -168,7 +168,7 @@ void main() {
   testWidgets('queued booking card opens one details route', (tester) async {
     await openHome(tester);
     final store = currentStore(tester);
-    store.confirm(exampleDraft(), visitId: store.visitId);
+    await store.confirm(exampleDraft(), visitId: store.visitId);
     await chooseTab(tester, 'Bookings');
     final enter = tester
         .widget<InkWell>(
@@ -196,7 +196,7 @@ void main() {
       (tester) async {
         await openHome(tester);
         final store = currentStore(tester);
-        store.confirm(exampleDraft(), visitId: store.visitId);
+        await store.confirm(exampleDraft(), visitId: store.visitId);
         await chooseTab(tester, 'Bookings');
         await openStoredBooking(tester, 'MOCK-000001');
         final enter = tester

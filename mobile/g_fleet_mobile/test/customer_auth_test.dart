@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/features/auth/customer_auth.dart';
 import 'package:g_fleet_mobile/features/auth/customer_auth_controller.dart';
 import 'package:g_fleet_mobile/features/auth/data/mock_customer_auth_repository.dart';
 import 'package:g_fleet_mobile/features/auth/data/supabase_customer_auth_repository.dart';
+
+const validPublishableKey = 'sb_publishable_0123456789abcdefghijklmnopqrstuv';
 
 class FakeBackend extends MockCustomerAuthRepository {
   FakeBackend({super.identity, super.failure});
@@ -43,19 +46,6 @@ void main() {
     expect(controller.verifiedUserId, 'recovered');
   });
   test(
-    'Cancelled verification permits another startup attempt safely',
-    () async {
-      final repo = CancelledVerification();
-      final controller = CustomerAuthController(repo);
-      addTearDown(controller.dispose);
-      await controller.start();
-      expect(controller.status, CustomerAuthStatus.verificationCancelled);
-      await controller.start();
-      expect(repo.establishCalls, 2);
-      expect(controller.verifiedUserId, 'after-retry');
-    },
-  );
-  test(
     'Initialization failure can retry without duplicate listeners',
     () async {
       final repo = FailedInitialization();
@@ -68,9 +58,32 @@ void main() {
       expect(repo.establishCalls, 1);
     },
   );
-  test('Missing, unapproved and privileged configuration fails closed', () {
+  test('configuration requires HTTPS, a public key, and explicit approval', () {
     expect(const SupabaseAuthConfiguration.environment().usable, isFalse);
-    for (final key in ['', 'sb_secret_private', 'service-role']) {
+    for (final url in [
+      '',
+      'http://example.test',
+      'not a url',
+      'https://user@example.test',
+      'https://example.test/path',
+      'https://example.test?query=1',
+    ]) {
+      expect(
+        SupabaseAuthConfiguration(
+          url: url,
+          publicKey: validPublishableKey,
+          approved: true,
+        ).usable,
+        isFalse,
+      );
+    }
+    for (final key in [
+      '',
+      'sb_secret_private',
+      'sb_publishable_short',
+      'sb_publishable_contains spaces and punctuation! 123456789',
+      'service-role',
+    ]) {
       expect(
         SupabaseAuthConfiguration(
           url: 'https://example.test',
@@ -83,7 +96,7 @@ void main() {
     expect(
       const SupabaseAuthConfiguration(
         url: 'https://example.test',
-        publicKey: 'sb_publishable_placeholder',
+        publicKey: validPublishableKey,
         approved: false,
       ).usable,
       isFalse,
@@ -91,18 +104,42 @@ void main() {
     expect(
       const SupabaseAuthConfiguration(
         url: 'https://example.test',
-        publicKey: 'sb_publishable_placeholder',
+        publicKey: validPublishableKey,
         approved: true,
-        turnstileSiteKey: 'public-site-key',
       ).usable,
       isTrue,
     );
     expect(
       const SupabaseAuthConfiguration(
-        url: 'http://example.test',
-        publicKey: 'sb_publishable_placeholder',
+        url: 'https://example.test',
+        publicKey: validPublishableKey,
         approved: true,
-        turnstileSiteKey: 'public-site-key',
+      ).createRepository(),
+      isA<SupabaseCustomerAuthRepository>(),
+    );
+    final anonJwt = base64Url.encode(utf8.encode('{"role":"anon"}'));
+    expect(
+      SupabaseAuthConfiguration(
+        url: 'https://example.test',
+        publicKey: 'header.${anonJwt.replaceAll('=', '')}.signature',
+        approved: true,
+      ).usable,
+      isTrue,
+    );
+    final serviceJwt = base64Url.encode(utf8.encode('{"role":"service_role"}'));
+    expect(
+      SupabaseAuthConfiguration(
+        url: 'https://example.test',
+        publicKey: 'header.${serviceJwt.replaceAll('=', '')}.signature',
+        approved: true,
+      ).usable,
+      isFalse,
+    );
+    expect(
+      const SupabaseAuthConfiguration(
+        url: 'http://example.test',
+        publicKey: validPublishableKey,
+        approved: true,
       ).usable,
       isFalse,
     );
@@ -201,20 +238,6 @@ class AmbiguousSignup extends FakeBackend {
   Future<CustomerIdentity> establish() async {
     establishCalls++;
     throw const CustomerAuthFailure(CustomerAuthStatus.error);
-  }
-}
-
-class CancelledVerification extends FakeBackend {
-  @override
-  Future<CustomerIdentity> establish() async {
-    establishCalls++;
-    if (establishCalls == 1) {
-      throw const CustomerAuthFailure(
-        CustomerAuthStatus.verificationCancelled,
-        retrySafe: true,
-      );
-    }
-    return identity = const CustomerIdentity('after-retry', isBackend: true);
   }
 }
 

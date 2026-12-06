@@ -55,7 +55,7 @@ void main() {
       expect(find.textContaining('Customer reference:'), findsOneWidget);
       expect(find.byType(TextFormField), findsNothing);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(store.bookings, isEmpty);
@@ -66,7 +66,7 @@ void main() {
           .session;
       expect(next.displayReference, isNot(session.displayReference));
       expect(next.authenticatedUserId, isNull);
-      expect(store.bookings, isEmpty);
+      expect(store.bookings, hasLength(1));
     },
   );
 
@@ -103,7 +103,7 @@ void main() {
           .widget<HomeScreen>(find.byType(HomeScreen))
           .demoSession!;
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tapVisible(tester, find.text('My Bookings'));
       expect(find.text('Reference: MOCK-000001'), findsOneWidget);
       await chooseTab(tester, 'Profile');
@@ -129,7 +129,7 @@ void main() {
   ) async {
     await openProfile(tester, demo: true);
     final store = currentStore(tester);
-    store.confirm(exampleDraft(), visitId: store.visitId);
+    await store.confirm(exampleDraft(), visitId: store.visitId);
     final exit = tester
         .widget<OutlinedButton>(
           find.widgetWithText(OutlinedButton, 'Exit Demo'),

@@ -111,7 +111,7 @@ void main() {
     expect(find.text('Welcome to G-FLEET'), findsOneWidget);
     expect(store.bookings, isEmpty);
     await enterCustomerHome(tester);
-    expect(currentStore(tester).bookings, isEmpty);
+    expect(currentStore(tester).bookings, hasLength(1));
   });
   testWidgets('System Back after success follows the same return contract', (
     tester,

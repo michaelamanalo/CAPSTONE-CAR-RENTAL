@@ -25,6 +25,21 @@ final class CustomerAuthController extends ChangeNotifier {
   Future<void> start() =>
       _pending ??= _run().whenComplete(() => _pending = null);
 
+  Future<bool> signOut() async {
+    if (identity == null) return true;
+    try {
+      await repository.signOut();
+      if (identity != null) _accept(null);
+      return true;
+    } on CustomerAuthFailure catch (failure) {
+      _setStatus(failure.status);
+      return false;
+    } catch (_) {
+      _setStatus(CustomerAuthStatus.error);
+      return false;
+    }
+  }
+
   void _setStatus(CustomerAuthStatus value) {
     if (_disposed) return;
     status = value;
@@ -101,9 +116,7 @@ final class CustomerAuthController extends ChangeNotifier {
       _setStatus(CustomerAuthStatus.networkUnavailable);
     } on CustomerAuthFailure catch (failure) {
       if (failure.identityInvalidated) _accept(null);
-      if (failure.signupRejected || failure.retrySafe) {
-        _identityMayExist = false;
-      }
+      if (failure.signupRejected) _identityMayExist = false;
       _setStatus(failure.status);
     } catch (_) {
       _setStatus(CustomerAuthStatus.error);

@@ -151,6 +151,22 @@ class CustomerProfileScreen extends StatelessWidget {
                   onPressed: onExitDemo,
                   child: const Text('Exit Demo'),
                 ),
+              if (verifiedId != null)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final auth = CustomerAuthScope.maybeOf(context);
+                    if (auth == null) return;
+                    if (await auth.signOut() && context.mounted) {
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                    } else if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Could not log out. Please try again.')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Log out'),
+                ),
               if (kDebugMode &&
                   development != null &&
                   CustomerAuthScope.maybeOf(context)?.identity?.isBackend !=

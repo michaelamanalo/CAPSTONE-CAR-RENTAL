@@ -125,7 +125,10 @@ void main() {
       await tester.tap(find.text('Book This Vehicle'));
       await tester.pumpAndSettle();
       expect(find.text('Booking form'), findsOneWidget);
-      expect(find.textContaining('Local mock booking only.'), findsOneWidget);
+      expect(
+        find.textContaining('Local reservation hold only.'),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);

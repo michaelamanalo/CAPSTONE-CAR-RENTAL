@@ -90,11 +90,11 @@ No error includes submitted contacts. No automatic merging by email/phone.
 Next owner actions: supply sanitized missing definitions; approve function owner,
 input bounds/timestamp/trigger/idempotence and staff compatibility; authorize a
 disposable local security test environment; review/apply only through backend
-workflow after approval. Task024.2 Flutter Turnstile wiring is implemented, but
-the backend owner must create the Turnstile widget, add the exact staging
-Supabase hostname, configure its secret directly in `gfleet-staging`, review
-the anonymous-registration SQL and explicitly approve the staging rollout before
-any enabled-auth device test. Do not give the app or agent the secret. Task024.3's
+workflow after approval. The former Task024.2 Flutter CAPTCHA wiring has been
+removed; see TASK_024_2_REMOVAL_REPORT.md. No provider widget/key or Supabase
+setting was created or changed. Review the anonymous-registration SQL and
+explicitly approve any staging rollout before an enabled-auth device test.
+Task024.3's
 first real customer registration requires that review/deployment and customer
 phone/USERS/admin-dashboard verification; none is claimed here. Preserve existing
 booking engine and confirm past-pickup/competing-Pending business rules before

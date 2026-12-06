@@ -1,0 +1,17 @@
+warning: in the working copy of 'mobile/g_fleet_mobile/README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/TASK_024_2_PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/TASK_024_2_REPORT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/docs/CAPTCHA_PREPARATION.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/docs/CUSTOMER_REGISTRATION_DESIGN.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/docs/SUPABASE_BACKEND_HANDOFF.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/docs/SUPABASE_SECURITY_AUDIT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/lib/app/app.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/lib/features/auth/customer_auth.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/lib/features/auth/customer_auth_controller.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/lib/features/auth/data/supabase_customer_auth_repository.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/lib/features/auth/presentation/customer_auth_notice.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/macos/Flutter/GeneratedPluginRegistrant.swift', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/pubspec.lock', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/test/customer_auth_test.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/test/supabase_auth_repository_test.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile/g_fleet_mobile/test/supabase_customer_entry_test.dart', LF will be replaced by CRLF the next time Git touches it

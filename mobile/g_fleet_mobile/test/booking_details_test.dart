@@ -1,3 +1,5 @@
+import 'reservation_test_support.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g_fleet_mobile/features/bookings/domain/booking_draft.dart';
@@ -43,8 +45,8 @@ void main() {
     (tester) async {
       await openBookings(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
-      store.confirm(
+      await expiredHistory(store, exampleDraft());
+      await store.confirm(
         BookingDraft(
           vehicle: sampleVehicles[1],
           pickup: DateTime(2040, 1, 2, 9, 30),
@@ -76,7 +78,7 @@ void main() {
       expect(find.text('Billed duration: 2 days'), findsOneWidget);
       expect(find.text('Illustrative daily rate: ₱2,000'), findsOneWidget);
       expect(find.text('Estimated total: ₱4,000'), findsOneWidget);
-      expect(find.text('Status: Local mock'), findsOneWidget);
+      expect(find.text('Status: Awaiting payment'), findsOneWidget);
       expect(find.textContaining('Not a real reservation'), findsOneWidget);
       expect(find.text('DEMO'), findsNothing);
       await tester.pageBack();
@@ -111,7 +113,7 @@ void main() {
         await openBookings(tester);
         final store = currentStore(tester);
         for (var i = 0; i < 8; i++) {
-          store.confirm(exampleDraft(), visitId: store.visitId);
+          await expiredHistory(store, exampleDraft());
         }
         await tester.pumpAndSettle();
         // Move to the oldest card with real gestures before opening Details.
@@ -191,7 +193,7 @@ void main() {
   ) async {
     await openBookings(tester);
     final store = currentStore(tester);
-    store.confirm(exampleDraft(), visitId: store.visitId);
+    await store.confirm(exampleDraft(), visitId: store.visitId);
     await tester.pumpAndSettle();
     await openStoredBooking(tester, 'MOCK-000001');
     store.endVisit();
@@ -206,7 +208,7 @@ void main() {
 
   for (final phase in ['pickup', 'return', 'passed']) {
     testWidgets(
-      'Details shows schedule-only $phase indicator without changing Local mock',
+      'Details shows schedule-only $phase indicator separately from reservation hold',
       (tester) async {
         await openBookings(tester);
         final store = currentStore(tester);
@@ -217,7 +219,7 @@ void main() {
         final returnAt = phase == 'passed'
             ? now.subtract(const Duration(minutes: 30))
             : now.add(const Duration(hours: 2));
-        final booking = store.confirm(
+        final booking = await store.confirm(
           exampleDraft(pickup: pickup, returnAt: returnAt),
           visitId: store.visitId,
           now: pickup.subtract(const Duration(minutes: 1)),
@@ -233,7 +235,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('Schedule only'), findsOneWidget);
-        expect(booking.status, 'Local mock');
+        expect(booking.status, 'Awaiting payment');
         await tester.pageBack();
         await tester.pumpAndSettle();
       },
@@ -245,7 +247,7 @@ void main() {
     (tester) async {
       await openBookings(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
       await openStoredBooking(tester, 'MOCK-000001');
       await tester.pump(const Duration(minutes: 1));
@@ -262,7 +264,7 @@ void main() {
       (tester) async {
         await openDemo(tester);
         final store = currentStore(tester);
-        store.confirm(exampleDraft(), visitId: store.visitId);
+        await store.confirm(exampleDraft(), visitId: store.visitId);
         await chooseTab(tester, 'Bookings');
         await openStoredBooking(tester, 'MOCK-000001');
         tester.view.physicalSize = const Size(320, 568);
@@ -298,7 +300,7 @@ void main() {
     (tester) async {
       await openDemo(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Bookings');
       await openStoredBooking(tester, 'MOCK-000001');
       expect(find.text('DEMO'), findsOneWidget);

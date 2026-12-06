@@ -1,5 +1,9 @@
 # Task 024.2 — CAPTCHA and staging authentication
 
+> Historical report. The Flutter CAPTCHA/Turnstile integration described here
+> was removed on December 3, 2026. See `TASK_024_2_REMOVAL_REPORT.md` for current
+> authentication behavior and verification. No staging settings were changed.
+
 **Status: PARTIALLY COMPLETE.** Flutter integration and local verification pass.
 Creating Cloudflare keys, configuring the Supabase secret, and actual Android
 challenge compatibility remain pending account/device access. Task 024.3 was not

@@ -10,13 +10,6 @@ enum CustomerAuthStatus {
   networkUnavailable,
   error,
   recoveryRequired,
-  verificationCancelled,
-}
-
-/// Supplies a short-lived provider token for a new backend identity only.
-/// Implementations must return null when the customer cancels verification.
-abstract interface class CaptchaTokenSupplier {
-  Future<String?> requestToken();
 }
 
 /// Token-free provider identity. Real authorization remains server-enforced.
@@ -31,14 +24,10 @@ final class CustomerAuthFailure implements Exception {
     this.status, {
     this.signupRejected = false,
     this.identityInvalidated = false,
-    this.retrySafe = false,
   });
   final CustomerAuthStatus status;
   final bool signupRejected;
   final bool identityInvalidated;
-
-  /// True only when no signup request could have created an identity.
-  final bool retrySafe;
 }
 
 /// Implementations must preserve existing identity on recoverable failures.
@@ -47,6 +36,7 @@ abstract interface class CustomerAuthRepository {
   Future<void> initialize();
   Future<CustomerIdentity?> restore();
   Future<CustomerIdentity> establish();
+  Future<void> signOut();
   Future<void> dispose();
 }
 
@@ -64,6 +54,8 @@ final class UnconfiguredAuthRepository implements CustomerAuthRepository {
   Future<CustomerIdentity> establish() async => throw const CustomerAuthFailure(
     CustomerAuthStatus.configurationUnavailable,
   );
+  @override
+  Future<void> signOut() async {}
   @override
   Future<void> dispose() async {}
 }

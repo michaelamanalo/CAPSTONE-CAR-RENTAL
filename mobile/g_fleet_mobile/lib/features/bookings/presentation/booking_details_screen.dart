@@ -9,6 +9,7 @@ import 'booking_scope.dart';
 import 'widgets/booking_page.dart';
 import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
+import 'widgets/reservation_countdown.dart';
 import '../../../app/router/app_router.dart';
 import '../../emergency/presentation/emergency_controller.dart';
 import '../../emergency/presentation/emergency_screen.dart';
@@ -166,6 +167,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
           style: Theme.of(context).textTheme.titleLarge,
         ),
         Text('Status: ${booking.status}'),
+        if (booking.isHold) ReservationCountdown(bookingId: booking.id),
         if (widget.navigation != null && widget.emergency != null)
           OutlinedButton.icon(
             icon: const Icon(Icons.map_outlined),

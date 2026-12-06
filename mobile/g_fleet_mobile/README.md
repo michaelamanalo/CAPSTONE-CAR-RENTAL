@@ -605,14 +605,14 @@ unexecuted SQL review paths. Default approval=false keeps local profiles/demo
 working. Do not activate staging from config in this batch. No prototype contacts
 are uploaded automatically. Booking/pricing/messaging/notification/SOS/OSM behavior
 remains local as before; documented database booking rules are not wired into the
-mock booking engine. Task024.2 adds Turnstile challenge/token wiring for future
-approved anonymous sign-in. The challenge runs only for fresh signup; restored
-sessions and refreshes do not prompt. `TURNSTILE_SITE_KEY` is public build
-configuration; the secret belongs only in Supabase Auth settings. The site,
-staging settings and physical Android challenge have not been configured or
-verified. The default build remains local/approval=false. See
-`docs/CAPTCHA_PREPARATION.md` and `TASK_024_2_REPORT.md`. Task024.3 staging
-activation/registration remains pending backend owner review and setup.
+mock booking engine. The Flutter CAPTCHA integration from Task024.2 has been
+removed. Anonymous sign-in uses the existing Supabase SDK flow without a client
+CAPTCHA token; restored sessions and refreshes remain handled by SDK storage.
+Backend auth remains fail-closed unless the HTTPS URL, public key, and explicit
+`SUPABASE_AUTH_APPROVED=true` configuration are present. The staging approval
+flag remains false. No service-role or secret key is included in Flutter. See
+`TASK_024_2_REMOVAL_REPORT.md`; the old Task024.2 report is historical.
+Staging activation/registration remains pending backend owner review and setup.
 
 Task024.1.1 corrects the registration SQL for confirmed unrestricted varchar.
 Shared registration validation now uses trimmed name1–150/emailmax254 Unicode

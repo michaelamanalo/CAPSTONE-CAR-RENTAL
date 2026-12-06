@@ -50,7 +50,7 @@ void main() {
       await tester.pumpAndSettle();
       await enterCustomerHome(tester);
       final store = currentStore(tester);
-      store.confirm(exampleDraft(), visitId: store.visitId);
+      await store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Profile');
       expect(
         CustomerProfileScope.maybeOf(

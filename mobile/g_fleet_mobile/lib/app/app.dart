@@ -11,12 +11,12 @@ import '../core/connectivity/connectivity_service.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import '../features/bookings/data/booking_store.dart';
+import '../features/bookings/data/booking_persistence.dart';
 import '../features/bookings/presentation/booking_scope.dart';
 import '../features/auth/customer_auth.dart';
 import '../features/auth/customer_auth_controller.dart';
 import '../features/auth/customer_auth_scope.dart';
 import '../features/auth/data/supabase_customer_auth_repository.dart';
-import '../features/auth/presentation/turnstile_challenge.dart';
 
 class GFleetApp extends StatefulWidget {
   const GFleetApp({
@@ -24,18 +24,19 @@ class GFleetApp extends StatefulWidget {
     this.authRepository,
     this.connectivityService,
     this.profileRepository,
+    this.bookingStore,
   });
   final CustomerAuthRepository? authRepository;
   final ConnectivityService? connectivityService;
   final CustomerProfileRepository? profileRepository;
+  final BookingStore? bookingStore;
 
   @override
   State<GFleetApp> createState() => _GFleetAppState();
 }
 
 class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
-  final _bookings = BookingStore();
-  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  late final BookingStore _bookings;
   late final CustomerAuthController _auth;
   late final CustomerProfileController _profile;
   late final ConnectivityController _connectivity;
@@ -45,6 +46,9 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _bookings =
+        widget.bookingStore ??
+        BookingStore(persistence: PreferencesBookingPersistence());
     _connectivity = ConnectivityController(
       widget.connectivityService ?? PlatformConnectivityService(),
     );
@@ -53,18 +57,9 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
       WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
-    final authConfiguration = const SupabaseAuthConfiguration.environment();
     final authRepository =
         widget.authRepository ??
-        authConfiguration.createRepository(
-          captchaTokenSupplier: TurnstileTokenSupplier(
-            navigatorState: () => _navigatorKey.currentState,
-            siteKey: authConfiguration.turnstileSiteKey,
-            baseUri:
-                Uri.tryParse(authConfiguration.url) ??
-                Uri(scheme: 'https', host: 'invalid.invalid'),
-          ),
-        );
+        SupabaseAuthConfiguration.environment().createRepository();
     _auth = CustomerAuthController(authRepository);
     _profile = CustomerProfileController(
       widget.profileRepository ??
@@ -85,6 +80,9 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _connectivity.setForeground(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed) {
+      _bookings.refresh().catchError((Object _) {});
+    }
   }
 
   void _onAuthChanged() {
@@ -94,7 +92,6 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
         : null;
     if (_lastOwner != owner) {
       _lastOwner = owner;
-      _navigatorKey = GlobalKey<NavigatorState>();
       _bookings.endVisit(notify: false);
       _navigationEpoch++;
     }
@@ -127,7 +124,6 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
         child: BookingScope(
           store: _bookings,
           child: MaterialApp(
-            navigatorKey: _navigatorKey,
             key: ValueKey(_navigationEpoch),
             title: 'G-FLEET',
             debugShowCheckedModeBanner: false,

@@ -117,7 +117,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       VehicleSummary(vehicle: widget.vehicle),
       const Text(rentalShopArrangement),
       const Text(
-        'Local mock booking only. No availability is checked or reserved.',
+        'Local reservation hold only. Your selected rental schedule is checked when you submit.',
       ),
       const Text(
         'Temporary billing: each started 24-hour period uses the sample daily rate. No extra fees.',

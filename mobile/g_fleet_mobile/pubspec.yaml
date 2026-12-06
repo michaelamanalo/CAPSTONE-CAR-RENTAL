@@ -38,8 +38,6 @@ dependencies:
   flutter_map: 8.4.0
   latlong2: 0.9.1
   url_launcher: 6.3.3
-  webview_flutter: ^4.14.1
-  webview_flutter_android: ^4.10.11
 
 dev_dependencies:
   flutter_test:
