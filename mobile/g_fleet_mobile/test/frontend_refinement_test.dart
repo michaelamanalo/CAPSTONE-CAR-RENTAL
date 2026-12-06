@@ -172,10 +172,12 @@ void main() {
     await chooseTab(tester, 'Bookings');
     final enter = tester
         .widget<InkWell>(
-          find.descendant(
-            of: find.byType(BookingCard),
-            matching: find.byType(InkWell),
-          ),
+          find
+              .descendant(
+                of: find.byType(BookingCard),
+                matching: find.byType(InkWell),
+              )
+              .first,
         )
         .onTap!;
     enter();

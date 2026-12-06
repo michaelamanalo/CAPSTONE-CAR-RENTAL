@@ -6,6 +6,7 @@ import '../../home/data/sample_vehicles.dart';
 import '../domain/booking_draft.dart';
 import '../domain/local_booking.dart';
 import '../domain/rental_pricing.dart';
+import 'receipt_files.dart';
 
 abstract interface class BookingPersistence {
   Future<List<LocalBooking>> read();
@@ -33,6 +34,15 @@ class PreferencesBookingPersistence implements BookingPersistence {
         createdAt: DateTime.parse(j['createdAt'] as String),
         expiresAt: DateTime.parse(j['expiresAt'] as String),
         state: ReservationState.values.byName(j['state'] as String),
+        receipt: j['receipt'] == null
+            ? null
+            : ReceiptAttachment(
+                fileName: j['receipt']['fileName'] as String,
+                byteLength: j['receipt']['byteLength'] as int,
+              ),
+        receiptSubmittedAt: j['receiptSubmittedAt'] == null
+            ? null
+            : DateTime.parse(j['receiptSubmittedAt'] as String),
         draft: BookingDraft(
           requestId: j['requestId'] as String,
           vehicle: SampleVehicle(
@@ -59,6 +69,18 @@ class PreferencesBookingPersistence implements BookingPersistence {
           booking.quote.totalPesos != expected.totalPesos) {
         throw const FormatException('Invalid reservation snapshot');
       }
+      if ((booking.receipt != null &&
+              (!PrivateReceiptFiles.validName(booking.receipt!.fileName) ||
+                  booking.receipt!.byteLength <= 0 ||
+                  booking.receipt!.byteLength > 5 * 1024 * 1024)) ||
+          (booking.state == ReservationState.awaitingVerification) !=
+              (booking.receiptSubmittedAt != null) ||
+          (booking.receiptSubmittedAt != null &&
+              (booking.receipt == null ||
+                  booking.receiptSubmittedAt!.isBefore(booking.createdAt) ||
+                  !booking.receiptSubmittedAt!.isBefore(booking.expiresAt!)))) {
+        throw const FormatException('Invalid receipt snapshot');
+      }
       return booking;
     }).toList();
     if (records.map((b) => b.id).toSet().length != records.length) {
@@ -81,6 +103,15 @@ class PreferencesBookingPersistence implements BookingPersistence {
               'createdAt': b.createdAt.toUtc().toIso8601String(),
               'expiresAt': b.expiresAt!.toUtc().toIso8601String(),
               'state': b.state.name,
+              'receipt': b.receipt == null
+                  ? null
+                  : {
+                      'fileName': b.receipt!.fileName,
+                      'byteLength': b.receipt!.byteLength,
+                    },
+              'receiptSubmittedAt': b.receiptSubmittedAt
+                  ?.toUtc()
+                  .toIso8601String(),
               'pickup': b.draft.pickup.toUtc().toIso8601String(),
               'returnAt': b.draft.returnAt.toUtc().toIso8601String(),
               'vehicle': {

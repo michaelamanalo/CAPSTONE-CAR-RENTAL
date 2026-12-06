@@ -14,6 +14,7 @@ import '../../features/bookings/presentation/booking_form_screen.dart';
 import '../../features/bookings/domain/booking_draft.dart';
 import '../../features/bookings/presentation/booking_review_screen.dart';
 import '../../features/bookings/presentation/booking_details_screen.dart';
+import '../../features/bookings/presentation/payment_instructions_screen.dart';
 import '../../features/messages/presentation/chat_screen.dart';
 import '../../features/emergency/presentation/emergency_screen.dart';
 import '../../features/navigation/presentation/navigation_screen.dart';
@@ -28,6 +29,7 @@ abstract final class AppRouter {
   static const bookingForm = '/booking-form';
   static const bookingReview = '/booking-review';
   static const bookingDetails = '/booking-details';
+  static const paymentInstructions = '/payment-instructions';
   static const chat = '/chat';
   static const emergency = '/emergency';
   static const navigation = '/navigation';
@@ -48,6 +50,18 @@ abstract final class AppRouter {
   };
 
   static final Map<String, WidgetBuilder> _routes = {
+    paymentInstructions: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      return PaymentInstructionsScreen(
+        bookingId: args is ({String bookingId, bool isDemo})
+            ? args.bookingId
+            : '',
+        isDemo:
+            args is ({String bookingId, bool isDemo}) &&
+            kDebugMode &&
+            args.isDemo,
+      );
+    },
     landing: (_) => const LandingScreen(),
     navigation: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;

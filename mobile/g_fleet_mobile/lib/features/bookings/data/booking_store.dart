@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:image_picker/image_picker.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../domain/booking_draft.dart';
 import '../domain/local_booking.dart';
 import '../domain/rental_pricing.dart';
 import 'booking_persistence.dart';
+import 'receipt_files.dart';
 
 /// Single-isolate admission queue, NOT a database/distributed lock.
 class BookingStore extends ChangeNotifier {
@@ -13,7 +16,9 @@ class BookingStore extends ChangeNotifier {
     this.persistence,
     DateTime Function()? clock,
     this.holdDuration = const Duration(minutes: 60),
-  }) : clock = clock ?? DateTime.now {
+    ReceiptFiles? receiptFiles,
+  }) : clock = clock ?? DateTime.now,
+       receiptFiles = receiptFiles ?? PrivateReceiptFiles() {
     if (holdDuration <= Duration.zero) {
       throw ArgumentError('Hold duration must be positive.');
     }
@@ -21,6 +26,7 @@ class BookingStore extends ChangeNotifier {
   final BookingPersistence? persistence;
   final DateTime Function() clock;
   final Duration holdDuration;
+  final ReceiptFiles receiptFiles;
   final Map<String, LocalBooking> _records = {};
   final Map<String, LocalBooking> _development = {};
   Future<void> _queue = Future.value();
@@ -244,7 +250,7 @@ class BookingStore extends ChangeNotifier {
         }
         if (b.customerId == owner &&
             _sameRequest(b.draft, draft) &&
-            b.state == ReservationState.awaitingPayment) {
+            b.state != ReservationState.expired) {
           return b;
         }
       }
@@ -283,6 +289,147 @@ class BookingStore extends ChangeNotifier {
       _savedExpiryRevision = savedRevision;
       _notify();
       return booking;
+    });
+  }
+
+  LocalBooking _paymentBooking(String id, int visit, String? owner) {
+    if (!isActiveVisit(visit) || owner != _customerId) {
+      throw StateError(
+        'This customer visit has ended. Reopen your saved booking.',
+      );
+    }
+    final b = _records[id];
+    if (b == null || b.customerId != owner || !b.isHold) {
+      throw StateError('This booking is unavailable for this customer.');
+    }
+    return b;
+  }
+
+  void _requirePaymentOpen(LocalBooking b) {
+    if (b.state == ReservationState.expired ||
+        !clock().isBefore(b.expiresAt!)) {
+      throw StateError(
+        'This reservation has expired. Payment receipts can no longer be submitted for this booking.',
+      );
+    }
+    if (b.state != ReservationState.awaitingPayment) {
+      throw StateError(
+        'Payment receipt already submitted. Awaiting verification by SGT.',
+      );
+    }
+  }
+
+  Future<void> _persistReceiptMutation(
+    LocalBooking original,
+    LocalBooking updated,
+  ) async {
+    await _save(_records.values.map((b) => b.id == original.id ? updated : b));
+    // The write itself may outlast the hold. Never overwrite an expiry already
+    // observed by a countdown/read, or publish a late submitted payment state.
+    if (_records[original.id]?.state == ReservationState.expired ||
+        !clock().isBefore(original.expiresAt!)) {
+      _records[original.id] = original.expired();
+      _expiryRevision++;
+      await _flushExpired();
+      _notify();
+      throw StateError(
+        'This reservation has expired. Payment receipts can no longer be submitted for this booking.',
+      );
+    }
+    _records[original.id] = updated;
+  }
+
+  Future<LocalBooking> selectReceipt(
+    String id,
+    XFile source, {
+    required int visitId,
+  }) {
+    final owner = _customerId;
+    return _serial(() async {
+      await _load();
+      _expire(clock());
+      await _flushExpired();
+      _requirePaymentOpen(_paymentBooking(id, visitId, owner));
+      ReceiptAttachment? imported;
+      var saved = false;
+      try {
+        imported = await receiptFiles.importImage(source);
+        _expire(clock());
+        await _flushExpired();
+        final current = _paymentBooking(id, visitId, owner);
+        _requirePaymentOpen(current);
+        final updated = current.withReceipt(imported);
+        await _persistReceiptMutation(current, updated);
+        saved = true;
+        if (current.receipt != null) {
+          await receiptFiles.delete(current.receipt!);
+        }
+        return updated;
+      } finally {
+        if (!saved && imported != null) await receiptFiles.delete(imported);
+        _notify();
+      }
+    });
+  }
+
+  Future<void> removeReceipt(String id, {required int visitId}) {
+    final owner = _customerId;
+    return _serial(() async {
+      await _load();
+      _expire(clock());
+      await _flushExpired();
+      final current = _paymentBooking(id, visitId, owner);
+      _requirePaymentOpen(current);
+      if (current.receipt == null) return;
+      final updated = current.withReceipt(null);
+      await _persistReceiptMutation(current, updated);
+      await receiptFiles.delete(current.receipt!);
+      _notify();
+    });
+  }
+
+  Future<Uint8List> receiptPreview(String id, {required int visitId}) async {
+    final owner = _customerId;
+    final b = _paymentBooking(id, visitId, owner);
+    if (b.receipt == null) {
+      throw const ReceiptFailure('Choose a receipt image first.');
+    }
+    final bytes = await receiptFiles.read(b.receipt!);
+    _paymentBooking(id, visitId, owner);
+    return bytes;
+  }
+
+  Future<LocalBooking> submitReceipt(String id, {required int visitId}) {
+    final owner = _customerId;
+    return _serial(() async {
+      try {
+        await _load();
+        _expire(clock());
+        await _flushExpired();
+        var current = _paymentBooking(id, visitId, owner);
+        if (current.state == ReservationState.awaitingVerification) {
+          return current;
+        }
+        _requirePaymentOpen(current);
+        if (current.receipt == null) {
+          throw const ReceiptFailure('Choose a receipt image first.');
+        }
+        await receiptFiles.read(current.receipt!);
+        // Final acceptance check occurs after asynchronous file validation, never
+        // merely when the payment screen opened. Save this acceptance timestamp.
+        _expire(clock());
+        await _flushExpired();
+        current = _paymentBooking(id, visitId, owner);
+        _requirePaymentOpen(current);
+        final updated = current.withReceipt(
+          current.receipt,
+          submittedAt: clock(),
+        );
+        await _persistReceiptMutation(current, updated);
+        return updated;
+      } finally {
+        _notify();
+      }
     });
   }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/booking_store.dart';
+import '../../domain/local_booking.dart';
 import '../booking_scope.dart';
 
 /// The timer only refreshes the view; the saved deadline determines remaining time.
@@ -33,7 +34,10 @@ class _ReservationCountdownState extends State<ReservationCountdown>
 
   void _syncTimer() {
     final b = _store?.findById(widget.bookingId);
-    if (!_foreground || b == null || !b.blocksAt(_store!.clock())) {
+    if (!_foreground ||
+        b == null ||
+        b.state != ReservationState.awaitingPayment ||
+        !b.blocksAt(_store!.clock())) {
       _timer?.cancel();
       _timer = null;
     } else {
@@ -70,6 +74,11 @@ class _ReservationCountdownState extends State<ReservationCountdown>
   Widget build(BuildContext context) {
     final b = _store!.findById(widget.bookingId);
     if (b == null || !b.isHold) return const SizedBox.shrink();
+    if (b.state == ReservationState.awaitingVerification) {
+      return const Text(
+        'Receipt submitted. Payment countdown stopped while awaiting verification.',
+      );
+    }
     if (!b.blocksAt(_store!.clock())) {
       return const Text(
         'Reservation expired. Request a new reservation; availability will be checked again.',

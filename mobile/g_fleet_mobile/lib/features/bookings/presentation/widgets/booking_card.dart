@@ -8,6 +8,7 @@ import '../../domain/local_booking.dart';
 import '../rental_shop.dart';
 import 'booking_summary.dart';
 import 'reservation_countdown.dart';
+import 'resume_payment_button.dart';
 import '../../../emergency/presentation/emergency_controller.dart';
 import '../booking_details_screen.dart';
 import '../../../navigation/presentation/navigation_controller.dart';
@@ -69,6 +70,9 @@ class BookingCard extends StatelessWidget {
               const Text(rentalShopArrangement),
               Text('Status: ${booking.status}'),
               if (booking.isHold) ReservationCountdown(bookingId: booking.id),
+              if (booking.isHold &&
+                  booking.state == ReservationState.awaitingPayment)
+                ResumePaymentButton(bookingId: booking.id, isDemo: isDemo),
               const Text('Not a real reservation.'),
               Text(
                 'View booking details',
