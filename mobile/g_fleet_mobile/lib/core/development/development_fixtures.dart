@@ -2,9 +2,101 @@ import '../../features/bookings/domain/booking_draft.dart';
 import '../../features/bookings/domain/local_booking.dart';
 import '../../features/home/data/sample_vehicles.dart';
 import '../../features/tracking/domain/vehicle_tracking.dart';
+import '../references/local_fixture_references.dart';
 
 /// Fictional, memory-only examples. Times are always supplied by the caller.
 abstract final class DevelopmentFixtures {
+  static List<LocalBooking> lifecycleBookings(
+    DevelopmentBookingScenario scenario,
+    DateTime time,
+  ) {
+    if (scenario == DevelopmentBookingScenario.standard) return bookings(time);
+    final created = time.subtract(
+      Duration(
+        minutes: scenario == DevelopmentBookingScenario.expired ? 120 : 30,
+      ),
+    );
+    final draft = BookingDraft(
+      vehicle: sampleVehicles.first,
+      pickup:
+          scenario == DevelopmentBookingScenario.pickupConfirmed ||
+              scenario == DevelopmentBookingScenario.returnConfirmed
+          ? time.subtract(const Duration(minutes: 10))
+          : time.add(const Duration(days: 1)),
+      returnAt: time.add(const Duration(days: 2)),
+      requestId: 'DEV-LIFECYCLE-REQUEST',
+    );
+    var b = LocalBooking(
+      id: 'DEV-LIFECYCLE',
+      referenceId: LocalFixtureReferences.bookings['DEV-LIFECYCLE'],
+      customerId: 'DEV-CUSTOMER',
+      draft: draft,
+      quote: draft.quote,
+      createdAt: created,
+      expiresAt: created.add(const Duration(minutes: 60)),
+    );
+    if (scenario == DevelopmentBookingScenario.expired) return [b.expired()];
+    if (scenario == DevelopmentBookingScenario.cancelled) {
+      return [
+        b.transition(
+          BookingEvent.cancelled,
+          created.add(const Duration(minutes: 1)),
+        ),
+      ];
+    }
+    if (scenario == DevelopmentBookingScenario.bookingRejected) {
+      return [
+        b.transition(
+          BookingEvent.bookingRejected,
+          created.add(const Duration(minutes: 1)),
+          publicReason:
+              'Fictional example: requested rental cannot be approved.',
+        ),
+      ];
+    }
+    if (scenario == DevelopmentBookingScenario.awaitingPayment) return [b];
+    b = b
+        .withReferences(payment: LocalFixtureReferences.payment)
+        .withReceipt(
+          const ReceiptAttachment(
+            fileName: '00000000000000000000000000000000.png',
+            byteLength: 1,
+          ),
+          submittedAt: created.add(const Duration(minutes: 1)),
+        );
+    if (scenario == DevelopmentBookingScenario.receiptSubmitted) return [b];
+    if (scenario == DevelopmentBookingScenario.paymentRejected) {
+      return [
+        b.transition(
+          BookingEvent.paymentRejected,
+          created.add(const Duration(minutes: 2)),
+          publicReason: 'Fictional example: payment proof could not be verified. Contact the rental shop.',
+        ),
+      ];
+    }
+    b = b.transition(
+      BookingEvent.paymentVerified,
+      created.add(const Duration(minutes: 2)),
+    );
+    if (scenario == DevelopmentBookingScenario.paymentVerified) return [b];
+    b = b.transition(
+      BookingEvent.bookingApproved,
+      created.add(const Duration(minutes: 3)),
+    );
+    if (scenario == DevelopmentBookingScenario.bookingApproved) return [b];
+    b = b.transition(
+      BookingEvent.pickupConfirmed,
+      created.add(const Duration(minutes: 4)),
+    );
+    if (scenario == DevelopmentBookingScenario.pickupConfirmed) return [b];
+    return [
+      b.transition(
+        BookingEvent.returnConfirmed,
+        created.add(const Duration(minutes: 5)),
+      ),
+    ];
+  }
+
   static List<LocalBooking> bookings(DateTime referenceTime) {
     final schedules = [
       (sampleVehicles[0], const Duration(days: 2), const Duration(days: 4)),
@@ -20,6 +112,8 @@ abstract final class DevelopmentFixtures {
       );
       return LocalBooking(
         id: 'DEV-BOOKING-${index + 1}',
+        referenceId:
+            LocalFixtureReferences.bookings['DEV-BOOKING-${index + 1}'],
         draft: draft,
         quote: draft.quote,
         createdAt: referenceTime.subtract(Duration(days: index + 8)),
@@ -103,6 +197,20 @@ abstract final class DevelopmentFixtures {
       );
     });
   }
+}
+
+enum DevelopmentBookingScenario {
+  standard,
+  awaitingPayment,
+  receiptSubmitted,
+  paymentVerified,
+  paymentRejected,
+  bookingApproved,
+  pickupConfirmed,
+  returnConfirmed,
+  bookingRejected,
+  cancelled,
+  expired,
 }
 
 enum DevelopmentMessageScenario {

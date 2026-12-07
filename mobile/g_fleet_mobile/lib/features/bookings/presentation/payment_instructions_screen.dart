@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/references/reference_label.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/booking_store.dart';
@@ -11,6 +13,7 @@ import 'rental_shop.dart';
 import 'widgets/booking_page.dart';
 import 'widgets/booking_summary.dart';
 import 'widgets/reservation_countdown.dart';
+import 'widgets/booking_lifecycle_summary.dart';
 
 class PaymentInstructionsScreen extends StatefulWidget {
   const PaymentInstructionsScreen({
@@ -109,9 +112,10 @@ class _PaymentInstructionsScreenState extends State<PaymentInstructionsScreen> {
         ],
       );
     }
-    final open = b.state == ReservationState.awaitingPayment;
-    final submitted = b.state == ReservationState.awaitingVerification;
-    if (b.receipt?.fileName != _previewName) {
+    final development = b.id.startsWith('DEV-');
+    final open = b.awaitingPayment && !development;
+    final submitted = b.receiptSubmittedAt != null;
+    if (!development && b.receipt?.fileName != _previewName) {
       _previewName = b.receipt?.fileName;
       _preview = b.receipt == null
           ? null
@@ -127,12 +131,26 @@ class _PaymentInstructionsScreenState extends State<PaymentInstructionsScreen> {
         isDemo: widget.isDemo,
         children: [
           const Text('Mock booking saved'),
-          Text(
-            'Reference: ${b.id}',
-            style: Theme.of(context).textTheme.titleLarge,
+          ReferenceLabel(
+            label: 'Reference',
+            value: b.referenceId,
+            local: b.isLocal,
+            copyLabel: 'Copy booking reference',
           ),
+          if (b.paymentReferenceId != null)
+            ReferenceLabel(
+              label: 'Payment reference',
+              value: b.paymentReferenceId,
+              local: b.isLocal,
+              copyLabel: 'Copy payment reference',
+            ),
           Text('Status: ${b.status}'),
-          if (submitted) const Text('Payment status: Submitted'),
+          BookingLifecycleSummary(booking: b),
+          if (submitted) Text('Payment status: ${b.paymentLabel}'),
+          if (development)
+            const Text(
+              'Development lifecycle fixture only. No real receipt file or staff event.',
+            ),
           BookingSummary(draft: b.draft, quote: b.quote),
           ReservationCountdown(bookingId: b.id),
           if (open) ...[
@@ -160,7 +178,8 @@ class _PaymentInstructionsScreenState extends State<PaymentInstructionsScreen> {
               'If you have already made a payment, please contact SGT Car Rentals for assistance.',
             ),
           ],
-          if (submitted)
+          if (b.bookingState == BookingState.pending &&
+              b.paymentStatus == PaymentStatus.submitted)
             const Text(
               'Payment receipt submitted. Awaiting verification by SGT. This does not confirm payment or approve your booking.',
             ),
@@ -170,26 +189,27 @@ class _PaymentInstructionsScreenState extends State<PaymentInstructionsScreen> {
                   ? 'Submitted receipt'
                   : 'Selected receipt draft (saved on this device)',
             ),
-            FutureBuilder<Uint8List>(
-              future: _preview,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Text(
-                    'Saved receipt preview is unavailable. Before submission, select the image again.',
+            if (!development)
+              FutureBuilder<Uint8List>(
+                future: _preview,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Text(
+                      'Saved receipt preview is unavailable. Before submission, select the image again.',
+                    );
+                  }
+                  if (!snapshot.hasData) return const LinearProgressIndicator();
+                  return Image.memory(
+                    snapshot.data!,
+                    height: 220,
+                    cacheWidth: 800,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Payment receipt preview',
+                    errorBuilder: (_, _, _) =>
+                        const Text('Receipt preview cannot be opened.'),
                   );
-                }
-                if (!snapshot.hasData) return const LinearProgressIndicator();
-                return Image.memory(
-                  snapshot.data!,
-                  height: 220,
-                  cacheWidth: 800,
-                  fit: BoxFit.contain,
-                  semanticLabel: 'Payment receipt preview',
-                  errorBuilder: (_, _, _) =>
-                      const Text('Receipt preview cannot be opened.'),
-                );
-              },
-            ),
+                },
+              ),
           ],
           if (_error != null)
             Text(

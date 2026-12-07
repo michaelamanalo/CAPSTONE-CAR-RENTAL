@@ -1,4 +1,5 @@
 import '../../../core/location/phone_location_service.dart';
+import '../../../core/references/sgt_reference.dart';
 
 enum AssistanceCategory {
   breakdown('Vehicle breakdown'),
@@ -44,8 +45,13 @@ final class EmergencyRequest {
     this.location,
     this.seeded = false,
     this.fictionalAcknowledgment = false,
+    this.referenceId,
+    this.localReferenceKey,
+    this.isLocal = true,
   });
   final String id;
+  final String? referenceId, localReferenceKey;
+  final bool isLocal;
   final String customerReference;
   final AssistanceCategory category;
   final DateTime createdAt;
@@ -55,6 +61,78 @@ final class EmergencyRequest {
   final PhoneLocationFix? location;
   final bool seeded;
   final bool fictionalAcknowledgment;
+  EmergencyRequest withReference(String? value, String key) => EmergencyRequest(
+    id: id,
+    customerReference: customerReference,
+    category: category,
+    createdAt: createdAt,
+    state: state,
+    bookingReference: bookingReference,
+    description: description,
+    location: location,
+    seeded: seeded,
+    fictionalAcknowledgment: fictionalAcknowledgment,
+    referenceId: value ?? referenceId,
+    localReferenceKey: key,
+    isLocal: isLocal,
+  );
+
+  /// Serialization support only. SOS history remains visit-owned; no new GPS
+  /// persistence or transport is introduced by this model codec.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'customerReference': customerReference,
+    'bookingReference': bookingReference,
+    'category': category.name,
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'state': state.name,
+    'description': description,
+    'seeded': seeded,
+    'fictionalAcknowledgment': fictionalAcknowledgment,
+    'referenceId': referenceId,
+    'localReferenceKey': localReferenceKey,
+    'localPrototype': isLocal,
+    'location': location == null
+        ? null
+        : {
+            'latitude': location!.latitude,
+            'longitude': location!.longitude,
+            'capturedAt': location!.capturedAt.toUtc().toIso8601String(),
+            'source': location!.source.name,
+            'accuracyMeters': location!.accuracyMeters,
+            'approximate': location!.approximate,
+          },
+  };
+  factory EmergencyRequest.fromJson(Map<String, dynamic> j) {
+    final l = j['location'] as Map<String, dynamic>?;
+    return EmergencyRequest(
+      id: j['id'] as String,
+      customerReference: j['customerReference'] as String,
+      bookingReference: j['bookingReference'] as String?,
+      category: AssistanceCategory.values.byName(j['category'] as String),
+      createdAt: DateTime.parse(j['createdAt'] as String),
+      state: LocalEmergencyState.values.byName(j['state'] as String),
+      description: j['description'] as String? ?? '',
+      seeded: j['seeded'] as bool? ?? false,
+      fictionalAcknowledgment: j['fictionalAcknowledgment'] as bool? ?? false,
+      referenceId: SgtReference.readOptional(
+        j['referenceId'],
+        ReferenceKind.sos,
+      ),
+      localReferenceKey: j['localReferenceKey'] as String?,
+      isLocal: j['localPrototype'] as bool? ?? true,
+      location: l == null
+          ? null
+          : PhoneLocationFix(
+              latitude: (l['latitude'] as num).toDouble(),
+              longitude: (l['longitude'] as num).toDouble(),
+              capturedAt: DateTime.parse(l['capturedAt'] as String),
+              source: LocationSource.values.byName(l['source'] as String),
+              accuracyMeters: (l['accuracyMeters'] as num?)?.toDouble(),
+              approximate: l['approximate'] as bool? ?? false,
+            ),
+    );
+  }
 
   /// Prepared for a future authorized transport; this method sends nothing.
   /// Fixture coordinates are deliberately excluded from phone fields.
@@ -90,5 +168,8 @@ final class EmergencyRequest {
     location: location,
     seeded: seeded,
     fictionalAcknowledgment: fictionalAcknowledgment,
+    referenceId: referenceId,
+    localReferenceKey: localReferenceKey,
+    isLocal: isLocal,
   );
 }

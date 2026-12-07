@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/references/reference_label.dart';
+import '../../../core/references/local_fixture_references.dart';
 import '../customer_profile_controller.dart';
 import '../../../core/development/development_seed_controller.dart';
 import '../../../core/development/development_tools.dart';
@@ -92,7 +94,12 @@ class CustomerProfileScreen extends StatelessWidget {
                   ),
                   Text(profile.email),
                   Text(profile.phoneNumber),
-                  Text('Customer reference: ${profile.userId}'),
+                  ReferenceLabel(
+                    label: 'Customer reference',
+                    value: profile.referenceId,
+                    local: profile.isLocal,
+                    copyLabel: 'Copy customer reference',
+                  ),
                   Text(
                     profile.isLocal
                         ? 'Local preview session'
@@ -117,10 +124,7 @@ class CustomerProfileScreen extends StatelessWidget {
                     const Text(
                       'You are browsing without signing in. No authenticated account is active.',
                     ),
-                  if (verifiedId == null)
-                    Text('Preview reference: ${session.displayReference}')
-                  else
-                    Text('Authentication user ID: $verifiedId'),
+                  const ReferenceLabel(label: 'Customer reference'),
                   const CustomerAuthNotice(),
                 ] else ...[
                   const Align(
@@ -132,6 +136,12 @@ class CustomerProfileScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   Text(customer.email),
+                  const ReferenceLabel(
+                    label: 'Customer reference',
+                    value: LocalFixtureReferences.customer,
+                    local: true,
+                    copyLabel: 'Copy customer reference',
+                  ),
                   const Text(
                     'Temporary local demonstration account. No real authentication or backend access.',
                   ),
@@ -151,7 +161,7 @@ class CustomerProfileScreen extends StatelessWidget {
                   onPressed: onExitDemo,
                   child: const Text('Exit Demo'),
                 ),
-              if (verifiedId != null)
+              if (verifiedId != null || (kDebugMode && customer == null))
                 OutlinedButton.icon(
                   onPressed: () async {
                     final auth = CustomerAuthScope.maybeOf(context);
@@ -160,7 +170,9 @@ class CustomerProfileScreen extends StatelessWidget {
                       Navigator.of(context).popUntil((route) => route.isFirst);
                     } else if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Could not log out. Please try again.')),
+                        const SnackBar(
+                          content: Text('Could not log out. Please try again.'),
+                        ),
                       );
                     }
                   },

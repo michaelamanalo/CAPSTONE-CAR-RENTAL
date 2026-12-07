@@ -1,3 +1,4 @@
+import 'booking_review_test.dart' show referenceFor;
 import 'reservation_test_support.dart';
 import 'customer_profile_test_support.dart';
 
@@ -14,6 +15,26 @@ import 'vehicle_details_test.dart' show dashboardScroll;
 Future<void> openBookings(WidgetTester tester) async {
   await openHome(tester);
   await chooseTab(tester, 'Bookings');
+}
+
+Future<void> openCardDetails(WidgetTester tester, String id) async {
+  final action = find.descendant(
+    of: find.byKey(ValueKey(id)),
+    matching: find.text('View booking details'),
+  );
+  final scroll = find
+      .descendant(
+        of: find.byKey(const PageStorageKey('my-bookings')),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  for (var i = 0; i < 250 && action.hitTestable().evaluate().isEmpty; i++) {
+    await tester.drag(scroll, const Offset(0, -300));
+    await tester.pumpAndSettle();
+  }
+  expect(action.hitTestable(), findsOneWidget);
+  await tester.tap(action);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -46,7 +67,10 @@ void main() {
       final store = currentStore(tester);
       await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
-      expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+        findsOneWidget,
+      );
       expect(find.text('Toyota Vios'), findsOneWidget);
       expect(find.textContaining('January 2, 2040'), findsOneWidget);
       expect(find.textContaining('9:30 AM'), findsOneWidget);
@@ -102,7 +126,10 @@ void main() {
       expect(find.text('No bookings yet'), findsOneWidget);
       await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
-      expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+        findsOneWidget,
+      );
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         1,
@@ -119,14 +146,23 @@ void main() {
       await expiredHistory(store, exampleDraft());
       await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.byKey(const ValueKey('MOCK-000002')));
+      await openCardDetails(tester, 'MOCK-000002');
       expect(find.text('Booking details'), findsOneWidget);
-      expect(find.text('Reference: MOCK-000002'), findsOneWidget);
-      expect(find.textContaining('MOCK-000001'), findsNothing);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000002')}'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(referenceFor(tester, 'MOCK-000001')),
+        findsNothing,
+      );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Booking details'), findsNothing);
-      expect(find.text('Reference: MOCK-000002'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000002')}'),
+        findsOneWidget,
+      );
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         1,
@@ -141,14 +177,17 @@ void main() {
       final store = currentStore(tester);
       await store.confirm(exampleDraft(), visitId: store.visitId);
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.byKey(const ValueKey('MOCK-000001')));
+      await openCardDetails(tester, 'MOCK-000001');
       store.endVisit();
       await tester.pumpAndSettle();
       expect(
         find.text('This local mock booking is no longer available.'),
         findsOneWidget,
       );
-      expect(find.textContaining('MOCK-000001'), findsNothing);
+      expect(
+        find.textContaining(referenceFor(tester, 'MOCK-000001')),
+        findsNothing,
+      );
       expect(find.text('Booking Unavailable'), findsOneWidget);
       await tapVisible(tester, find.text('Back to My Bookings'));
       expect(find.text('No bookings yet'), findsOneWidget);
@@ -169,7 +208,10 @@ void main() {
     await enterCustomerHome(tester);
     await chooseTab(tester, 'Bookings');
     expect(find.text('No bookings yet'), findsNothing);
-    expect(find.textContaining('MOCK-000001'), findsOneWidget);
+    expect(
+      find.textContaining(referenceFor(tester, 'MOCK-000001')),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -179,7 +221,10 @@ void main() {
       final store = currentStore(tester);
       await store.confirm(exampleDraft(), visitId: store.visitId);
       await chooseTab(tester, 'Bookings');
-      expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+        findsOneWidget,
+      );
       expect(find.text('DEMO').hitTestable(), findsOneWidget);
       expect(find.text('Alex Demo'), findsNothing);
       await chooseTab(tester, 'Profile');
@@ -189,7 +234,10 @@ void main() {
       await tapVisible(tester, find.text('Continue as Demo Customer'));
       await chooseTab(tester, 'Bookings');
       expect(find.text('No bookings yet'), findsOneWidget);
-      expect(find.textContaining('MOCK-000001'), findsNothing);
+      expect(
+        find.textContaining(referenceFor(tester, 'MOCK-000001')),
+        findsNothing,
+      );
       expect(find.text('DEMO').hitTestable(), findsOneWidget);
     },
   );
@@ -253,7 +301,7 @@ void main() {
         );
         for (
           var attempt = 0;
-          attempt < 100 && action.hitTestable().evaluate().isEmpty;
+          attempt < 250 && action.hitTestable().evaluate().isEmpty;
           attempt++
         ) {
           await tester.drag(scrollable, const Offset(0, -300));

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/format_pesos.dart';
+import '../../../core/references/reference_label.dart';
 import '../data/booking_store.dart';
 import '../domain/rental_schedule.dart';
 import 'booking_scope.dart';
@@ -11,6 +12,7 @@ import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
 import 'widgets/reservation_countdown.dart';
 import 'widgets/resume_payment_button.dart';
+import 'widgets/booking_lifecycle_summary.dart';
 import '../domain/local_booking.dart';
 import '../../../app/router/app_router.dart';
 import '../../emergency/presentation/emergency_controller.dart';
@@ -67,6 +69,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
     super.didChangeDependencies();
     if (_store == null) {
       _store = BookingScope.read(context);
+      _now = _store!.clock();
       _store!.addListener(_refresh);
       _syncTimer();
     }
@@ -76,6 +79,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
     final booking = _store!.findById(widget.bookingId);
     if (!_foreground ||
         booking == null ||
+        (booking.isHold && booking.bookingState != BookingState.active) ||
         !_now.isBefore(booking.draft.returnAt)) {
       _timer?.cancel();
       _timer = null;
@@ -86,7 +90,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
 
   void _refresh() {
     if (!mounted) return;
-    setState(() => _now = DateTime.now());
+    setState(() => _now = _store!.clock());
     _syncTimer();
   }
 
@@ -153,28 +157,42 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
       returnAt: booking.draft.returnAt,
       now: _now,
     );
-    final indicator = switch (schedule.phase) {
+    final scheduleIndicator = switch (schedule.phase) {
       SchedulePhase.pickupPending =>
         'Until scheduled pickup: ${_remaining(schedule.remaining)}',
       SchedulePhase.returnPending =>
         'Until scheduled return: ${_remaining(schedule.remaining)}',
       SchedulePhase.returnPassed => 'Scheduled return time has passed.',
     };
+    final indicator = !booking.isHold
+        ? scheduleIndicator
+        : switch (booking.bookingState) {
+            BookingState.active =>
+              booking.rentalRemainingAt(_now) == Duration.zero
+                  ? 'Rental return time has passed. Awaiting staff return confirmation.'
+                  : 'Active rental remaining: ${_remaining(booking.rentalRemainingAt(_now))}',
+            BookingState.completed =>
+              'Rental countdown stopped. Return confirmed by staff.',
+            _ => 'Rental countdown has not started. Pickup requires staff confirmation.',
+          };
     return BookingPage(
       title: 'Booking details',
       isDemo: widget.isDemo,
       children: [
-        Text(
-          'Reference: ${booking.id}',
-          style: Theme.of(context).textTheme.titleLarge,
+        ReferenceLabel(
+          label: 'Reference',
+          value: booking.referenceId,
+          local: booking.isLocal,
+          copyLabel: 'Copy booking reference',
         ),
         Text('Status: ${booking.status}'),
+        if (booking.isHold) BookingLifecycleSummary(booking: booking),
         if (booking.isHold) ReservationCountdown(bookingId: booking.id),
         if (booking.isHold)
           ResumePaymentButton(
             bookingId: booking.id,
             isDemo: widget.isDemo,
-            label: booking.state == ReservationState.awaitingPayment
+            label: booking.awaitingPayment
                 ? 'Resume Payment'
                 : 'View payment details',
           ),
@@ -222,9 +240,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
           'Illustrative daily rate: ${formatPesos(booking.draft.vehicle.dailyRatePesos)}',
         ),
         Text(indicator, style: Theme.of(context).textTheme.titleMedium),
-        const Text(
-          'Schedule only — based on local pickup and return times. No collection or return is confirmed. Refreshes each minute while this screen is open.',
-        ),
+        if (!booking.isHold)
+          const Text(
+            'Schedule only — based on local pickup and return times. No collection or return is confirmed. Refreshes each minute while this screen is open.',
+          ),
       ],
     );
   }

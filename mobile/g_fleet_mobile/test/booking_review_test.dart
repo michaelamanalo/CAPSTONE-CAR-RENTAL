@@ -15,6 +15,9 @@ import 'vehicle_details_test.dart' show openVehicle;
 BookingStore currentStore(WidgetTester tester) =>
     BookingScope.read(tester.element(find.byType(Scaffold).first));
 
+String referenceFor(WidgetTester tester, String internalId) =>
+    currentStore(tester).findById(internalId)?.displayReference ??
+    'Not assigned';
 Future<void> openReview(WidgetTester tester, {bool demo = false}) async {
   if (demo) {
     await openDemo(tester);
@@ -84,7 +87,10 @@ void main() {
     await tester.tap(find.text('Confirm Mock Booking'));
     await tester.pumpAndSettle();
     expect(find.text('Mock booking saved'), findsOneWidget);
-    expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+    expect(
+      find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+      findsOneWidget,
+    );
     expect(store.bookings.length, 1);
     expect(
       find.textContaining(
@@ -99,7 +105,10 @@ void main() {
     expect(find.text('Confirm Mock Booking'), findsNothing);
     await tapVisible(tester, find.text('View My Bookings'));
     expect(find.text('My Bookings'), findsOneWidget);
-    expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+    expect(
+      find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+      findsOneWidget,
+    );
     expect(find.text('Toyota Vios'), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,

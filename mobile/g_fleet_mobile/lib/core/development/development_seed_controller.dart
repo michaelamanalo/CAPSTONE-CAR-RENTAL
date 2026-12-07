@@ -18,6 +18,21 @@ class DevelopmentSeedController extends ChangeNotifier {
   final int visitId;
   final DateTime referenceTime;
   final bool Function() canSeed;
+  DevelopmentBookingScenario bookingScenario =
+      DevelopmentBookingScenario.standard;
+  void selectBookingScenario(DevelopmentBookingScenario scenario) {
+    if (!available) return;
+    bookingScenario = scenario;
+    if (_active) {
+      bookings.installDevelopmentBookings(
+        DevelopmentFixtures.lifecycleBookings(scenario, referenceTime),
+        visitId: visitId,
+      );
+      notificationRevision++;
+      notifyListeners();
+    }
+  }
+
   int notificationRevision = 0;
   DevelopmentNotificationScenario notificationScenario =
       DevelopmentNotificationScenario.multipleUnread;
@@ -73,7 +88,7 @@ class DevelopmentSeedController extends ChangeNotifier {
   void load() {
     if (!available || _active) return;
     bookings.installDevelopmentBookings(
-      DevelopmentFixtures.bookings(referenceTime),
+      DevelopmentFixtures.lifecycleBookings(bookingScenario, referenceTime),
       visitId: visitId,
     );
     _active = true;
@@ -87,7 +102,7 @@ class DevelopmentSeedController extends ChangeNotifier {
   void reset() {
     if (!available) return;
     bookings.installDevelopmentBookings(
-      DevelopmentFixtures.bookings(referenceTime),
+      DevelopmentFixtures.lifecycleBookings(bookingScenario, referenceTime),
       visitId: visitId,
     );
     _active = true;

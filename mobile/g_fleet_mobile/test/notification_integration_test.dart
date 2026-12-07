@@ -1,3 +1,4 @@
+import 'booking_review_test.dart' show referenceFor;
 import 'customer_profile_test_support.dart';
 
 import 'package:flutter/material.dart';
@@ -84,7 +85,10 @@ void main() {
       open();
       await tester.pumpAndSettle();
       expect(find.byType(BookingDetailsScreen), findsOneWidget);
-      expect(find.textContaining('MOCK-000001'), findsWidgets);
+      expect(
+        find.textContaining(referenceFor(tester, 'MOCK-000001')),
+        findsWidgets,
+      );
       expect(center.controller.unreadCount, 0);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

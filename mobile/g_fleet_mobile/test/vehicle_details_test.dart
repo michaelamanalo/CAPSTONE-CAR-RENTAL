@@ -36,6 +36,11 @@ void main() {
       await openHome(tester);
       await openVehicle(tester, example.name);
       expect(find.text('Vehicle details'), findsOneWidget);
+      final vehicle = sampleVehicles.singleWhere((v) => v.name == example.name);
+      expect(
+        find.text('Vehicle reference: ${vehicle.referenceId}'),
+        findsOneWidget,
+      );
       expect(find.text(example.name), findsOneWidget);
       expect(find.text('${example.category} • Sample vehicle'), findsOneWidget);
       expect(find.text(example.price), findsOneWidget);

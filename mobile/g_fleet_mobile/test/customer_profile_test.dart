@@ -1,3 +1,4 @@
+import 'booking_review_test.dart' show referenceFor;
 import 'customer_profile_test_support.dart';
 
 import 'package:flutter/foundation.dart';
@@ -105,7 +106,10 @@ void main() {
       final store = currentStore(tester);
       await store.confirm(exampleDraft(), visitId: store.visitId);
       await tapVisible(tester, find.text('My Bookings'));
-      expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+        findsOneWidget,
+      );
       await chooseTab(tester, 'Profile');
       await tapVisible(tester, find.text('Exit Demo'));
       expect(session.customer, isNull);

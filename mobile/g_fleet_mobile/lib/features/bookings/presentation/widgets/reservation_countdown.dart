@@ -36,7 +36,7 @@ class _ReservationCountdownState extends State<ReservationCountdown>
     final b = _store?.findById(widget.bookingId);
     if (!_foreground ||
         b == null ||
-        b.state != ReservationState.awaitingPayment ||
+        !b.awaitingPayment ||
         !b.blocksAt(_store!.clock())) {
       _timer?.cancel();
       _timer = null;
@@ -74,10 +74,14 @@ class _ReservationCountdownState extends State<ReservationCountdown>
   Widget build(BuildContext context) {
     final b = _store!.findById(widget.bookingId);
     if (b == null || !b.isHold) return const SizedBox.shrink();
-    if (b.state == ReservationState.awaitingVerification) {
+    if (b.bookingState == BookingState.pending &&
+        b.paymentStatus == PaymentStatus.submitted) {
       return const Text(
         'Receipt submitted. Payment countdown stopped while awaiting verification.',
       );
+    }
+    if (!b.awaitingPayment && b.bookingState != BookingState.expired) {
+      return const SizedBox.shrink();
     }
     if (!b.blocksAt(_store!.clock())) {
       return const Text(

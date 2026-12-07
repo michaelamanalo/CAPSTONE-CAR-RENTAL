@@ -12,9 +12,14 @@ enum NotificationCategory {
 enum NotificationDestination { booking, message, emergency }
 
 final class NotificationReference {
-  const NotificationReference(this.destination, this.recordId);
+  const NotificationReference(
+    this.destination,
+    this.recordId, {
+    this.instanceKey,
+  });
   final NotificationDestination destination;
   final String recordId;
+  final String? instanceKey;
 }
 
 final class CustomerNotification {

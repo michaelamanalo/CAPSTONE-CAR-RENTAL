@@ -1,3 +1,4 @@
+import 'booking_review_test.dart' show referenceFor;
 import 'reservation_test_support.dart';
 
 import 'package:flutter/material.dart';
@@ -57,8 +58,14 @@ void main() {
       await tester.pumpAndSettle();
       await openStoredBooking(tester, 'MOCK-000002');
       expect(find.text('Booking details'), findsOneWidget);
-      expect(find.text('Reference: MOCK-000002'), findsOneWidget);
-      expect(find.textContaining('MOCK-000001'), findsNothing);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000002')}'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(referenceFor(tester, 'MOCK-000001')),
+        findsNothing,
+      );
       expect(find.text('Honda City'), findsOneWidget);
       expect(find.text('Category: Sedan'), findsOneWidget);
       expect(find.textContaining('January 2, 2040'), findsOneWidget);
@@ -199,7 +206,10 @@ void main() {
     store.endVisit();
     await tester.pumpAndSettle();
     expect(find.text('Booking Unavailable'), findsOneWidget);
-    expect(find.textContaining('MOCK-000001'), findsNothing);
+    expect(
+      find.textContaining(referenceFor(tester, 'MOCK-000001')),
+      findsNothing,
+    );
     expect(find.text('Toyota Vios'), findsNothing);
     expect(find.textContaining('₱3,600'), findsNothing);
     await tapVisible(tester, find.text('Back to My Bookings'));
@@ -208,7 +218,7 @@ void main() {
 
   for (final phase in ['pickup', 'return', 'passed']) {
     testWidgets(
-      'Details shows schedule-only $phase indicator separately from reservation hold',
+      'Pending details never start the active rental countdown for $phase schedule',
       (tester) async {
         await openBookings(tester);
         final store = currentStore(tester);
@@ -227,14 +237,10 @@ void main() {
         await tester.pumpAndSettle();
         await openStoredBooking(tester, booking.id);
         expect(
-          find.textContaining(switch (phase) {
-            'pickup' => 'Until scheduled pickup:',
-            'return' => 'Until scheduled return:',
-            _ => 'Scheduled return time has passed.',
-          }),
+          find.textContaining('Rental countdown has not started.'),
           findsOneWidget,
         );
-        expect(find.textContaining('Schedule only'), findsOneWidget);
+        expect(find.textContaining('Active rental remaining:'), findsNothing);
         expect(booking.status, 'Awaiting payment');
         await tester.pageBack();
         await tester.pumpAndSettle();

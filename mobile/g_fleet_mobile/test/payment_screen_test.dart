@@ -1,3 +1,5 @@
+import 'booking_review_test.dart' show referenceFor;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -69,7 +71,10 @@ void main() {
       await tapVisible(tester, find.text('Confirm Mock Booking'));
       expect(find.text('Payment instructions'), findsOneWidget);
       expect(find.text('Toyota Vios'), findsOneWidget);
-      expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Estimated total:'), findsOneWidget);
       expect(find.textContaining('01:00:'), findsOneWidget);
       expect(find.text('GCash'), findsOneWidget);
@@ -80,7 +85,10 @@ void main() {
       expect(find.text('My Bookings'), findsOneWidget);
       await tapResume(tester);
       expect(find.text('Payment instructions'), findsOneWidget);
-      expect(find.text('Reference: MOCK-000001'), findsOneWidget);
+      expect(
+        find.text('Reference: ${referenceFor(tester, 'MOCK-000001')}'),
+        findsOneWidget,
+      );
     },
   );
   testWidgets(
@@ -254,7 +262,7 @@ void main() {
       store = fresh();
       await open();
       await tapResume(tester);
-      expect(find.text('Reference: ${b.id}'), findsOneWidget);
+      expect(find.text('Reference: ${b.displayReference}'), findsOneWidget);
       expect(find.textContaining('00:43:00'), findsOneWidget);
       expect(
         find.byWidgetPredicate(

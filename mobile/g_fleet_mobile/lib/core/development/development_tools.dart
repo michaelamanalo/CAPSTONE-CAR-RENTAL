@@ -52,6 +52,26 @@ class DevelopmentTools extends StatelessWidget {
                 onPressed: controller.clear,
                 child: const Text('Clear development sample data'),
               ),
+              DropdownButtonFormField<DevelopmentBookingScenario>(
+                itemHeight: null,
+                isDense: false,
+                initialValue: controller.bookingScenario,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Booking lifecycle fixture (debug only)',
+                ),
+                items: DevelopmentBookingScenario.values
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(value.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) controller.selectBookingScenario(value);
+                },
+              ),
               DropdownButtonFormField<DevelopmentNotificationScenario>(
                 itemHeight: null,
                 isDense: false,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../home/data/sample_vehicles.dart';
+import '../../../../core/references/reference_label.dart';
 
 /// Shared sample presentation; the dataset remains owned by the Home feature.
 class VehicleSummary extends StatelessWidget {
@@ -37,6 +38,12 @@ class VehicleSummary extends StatelessWidget {
           ),
         ),
         Text(vehicle.name, style: theme.textTheme.titleLarge),
+        ReferenceLabel(
+          label: 'Vehicle reference',
+          value: vehicle.referenceId,
+          local: vehicle.isLocal,
+          copyLabel: 'Copy vehicle reference',
+        ),
         Text('${vehicle.category} • Sample vehicle'),
         Text('₱$price / day', style: theme.textTheme.titleMedium),
         const Text('Illustrative price'),

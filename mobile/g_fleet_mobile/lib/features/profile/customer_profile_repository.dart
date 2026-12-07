@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/customer_auth.dart';
 import 'customer_profile.dart';
+import '../../core/references/local_reference_registry.dart';
+import '../../core/references/sgt_reference.dart';
 
 final class CustomerProfileUnavailable implements Exception {
   const CustomerProfileUnavailable();
@@ -26,6 +28,9 @@ abstract interface class CustomerProfileRepository {
 /// A real backend owner deliberately has no local profile fallback.
 final class LocalCustomerProfileRepository
     implements CustomerProfileRepository {
+  LocalCustomerProfileRepository({LocalReferenceRegistry? references})
+    : _references = references ?? LocalReferenceRegistry();
+  final LocalReferenceRegistry _references;
   Future<CustomerIdentity>? _identity;
   final _creates = <String, Future<CustomerProfile>>{};
   static const _identityKey = 'g_fleet.local_customer_identity.v1';
@@ -66,10 +71,24 @@ final class LocalCustomerProfileRepository
       final prefs = await SharedPreferences.getInstance();
       final stored = prefs.getString(_profileKey(owner));
       if (stored == null) return null;
-      final profile = CustomerProfile.fromJson(
+      var profile = CustomerProfile.fromJson(
         jsonDecode(stored) as Map<String, dynamic>,
       );
       if (!profile.belongsTo(owner)) throw const CustomerProfileUnavailable();
+      final reference = await _references.assign(
+        ReferenceKind.customer,
+        profile.userId,
+        existingReference: profile.referenceId,
+      );
+      if (profile.referenceId == null) {
+        profile = profile.withReference(reference);
+        if (!await prefs.setString(
+          _profileKey(owner),
+          jsonEncode(profile.toJson()),
+        )) {
+          throw const CustomerProfileUnavailable();
+        }
+      }
       return profile;
     } catch (_) {
       throw const CustomerProfileUnavailable();
@@ -98,8 +117,13 @@ final class LocalCustomerProfileRepository
     if (existing != null) return existing;
     final details = registration.normalized;
     final now = DateTime.now().toUtc();
+    final internalId = _uuid();
+    final reference = await _references.assign(
+      ReferenceKind.customer,
+      internalId,
+    );
     final profile = CustomerProfile(
-      userId: _uuid(),
+      userId: internalId,
       authUserId: owner.userId,
       name: details.name,
       email: details.email,
@@ -108,6 +132,7 @@ final class LocalCustomerProfileRepository
       updatedAt: now,
       isActive: true,
       isLocal: true,
+      referenceId: reference,
     );
     final prefs = await SharedPreferences.getInstance();
     if (!await prefs.setString(

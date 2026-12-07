@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../core/references/local_reference_registry.dart';
+import '../core/references/local_reference_scope.dart';
+
 import '../features/profile/customer_profile_controller.dart';
 import '../features/profile/customer_profile_repository.dart';
 import '../features/profile/supabase_customer_profile_repository.dart';
@@ -12,6 +15,8 @@ import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import '../features/bookings/data/booking_store.dart';
 import '../features/bookings/data/booking_persistence.dart';
+import '../features/notifications/data/preferences_notification_repository.dart';
+import '../features/notifications/presentation/notification_repository_scope.dart';
 import '../features/bookings/presentation/booking_scope.dart';
 import '../features/auth/customer_auth.dart';
 import '../features/auth/customer_auth_controller.dart';
@@ -37,6 +42,8 @@ class GFleetApp extends StatefulWidget {
 
 class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   late final BookingStore _bookings;
+  late final LocalReferenceRegistry _references;
+  final _localNotifications = PreferencesNotificationRepository();
   late final CustomerAuthController _auth;
   late final CustomerProfileController _profile;
   late final ConnectivityController _connectivity;
@@ -46,9 +53,13 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _references = widget.bookingStore?.references ?? LocalReferenceRegistry();
     _bookings =
         widget.bookingStore ??
-        BookingStore(persistence: PreferencesBookingPersistence());
+        BookingStore(
+          persistence: PreferencesBookingPersistence(),
+          references: _references,
+        );
     _connectivity = ConnectivityController(
       widget.connectivityService ?? PlatformConnectivityService(),
     );
@@ -64,7 +75,7 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
     _profile = CustomerProfileController(
       widget.profileRepository ??
           RoutedCustomerProfileRepository(
-            local: LocalCustomerProfileRepository(),
+            local: LocalCustomerProfileRepository(references: _references),
             backend: authRepository is SupabaseCustomerAuthRepository
                 ? SupabaseCustomerProfileRepository(
                     client: () => authRepository.customerProfileClient,
@@ -117,23 +128,31 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return CustomerAuthScope(
-      controller: _auth,
-      child: CustomerProfileScope(
-        controller: _profile,
-        child: BookingScope(
-          store: _bookings,
-          child: MaterialApp(
-            key: ValueKey(_navigationEpoch),
-            title: 'G-FLEET',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: ThemeMode.system,
-            initialRoute: AppRouter.landing,
-            routes: AppRouter.routes,
-            builder: (context, child) =>
-                ConnectivityIndicator(controller: _connectivity, child: child!),
+    return LocalReferenceScope(
+      registry: _references,
+      child: CustomerAuthScope(
+        controller: _auth,
+        child: CustomerProfileScope(
+          controller: _profile,
+          child: BookingScope(
+            store: _bookings,
+            child: NotificationRepositoryScope(
+              repository: _localNotifications,
+              child: MaterialApp(
+                key: ValueKey(_navigationEpoch),
+                title: 'G-FLEET',
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.light,
+                darkTheme: AppTheme.dark,
+                themeMode: ThemeMode.system,
+                initialRoute: AppRouter.landing,
+                routes: AppRouter.routes,
+                builder: (context, child) => ConnectivityIndicator(
+                  controller: _connectivity,
+                  child: child!,
+                ),
+              ),
+            ),
           ),
         ),
       ),

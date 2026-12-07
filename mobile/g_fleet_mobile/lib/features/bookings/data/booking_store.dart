@@ -9,6 +9,8 @@ import '../domain/local_booking.dart';
 import '../domain/rental_pricing.dart';
 import 'booking_persistence.dart';
 import 'receipt_files.dart';
+import '../../../core/references/local_reference_registry.dart';
+import '../../../core/references/sgt_reference.dart';
 
 /// Single-isolate admission queue, NOT a database/distributed lock.
 class BookingStore extends ChangeNotifier {
@@ -17,6 +19,7 @@ class BookingStore extends ChangeNotifier {
     DateTime Function()? clock,
     this.holdDuration = const Duration(minutes: 60),
     ReceiptFiles? receiptFiles,
+    this.references,
   }) : clock = clock ?? DateTime.now,
        receiptFiles = receiptFiles ?? PrivateReceiptFiles() {
     if (holdDuration <= Duration.zero) {
@@ -27,10 +30,13 @@ class BookingStore extends ChangeNotifier {
   final DateTime Function() clock;
   final Duration holdDuration;
   final ReceiptFiles receiptFiles;
+  final LocalReferenceRegistry? references;
+  bool _localReferences = true;
   final Map<String, LocalBooking> _records = {};
   final Map<String, LocalBooking> _development = {};
   Future<void> _queue = Future.value();
   bool _loaded = false, _disposed = false;
+  bool _referencesLoaded = false;
   int _expiryRevision = 0, _savedExpiryRevision = 0;
   int _nextId = 1;
   int _visitId = 0;
@@ -61,11 +67,14 @@ class BookingStore extends ChangeNotifier {
   }
 
   void _expire(DateTime now) {
-    for (final b in _records.values.toList()) {
-      if (b.state == ReservationState.awaitingPayment &&
-          !now.isBefore(b.expiresAt!)) {
-        _records[b.id] = b.expired();
-        _expiryRevision++;
+    for (final records in [_records, _development]) {
+      for (final b in records.values.toList()) {
+        if (b.isHold && b.awaitingPayment && !now.isBefore(b.expiresAt!)) {
+          records[b.id] = b.expired();
+          if (identical(records, _records)) {
+            _expiryRevision++;
+          }
+        }
       }
     }
   }
@@ -83,15 +92,74 @@ class BookingStore extends ChangeNotifier {
   }
 
   Future<void> _load() async {
-    if (_loaded) return;
+    if (_loaded &&
+        (_referencesLoaded || !_localReferences || references == null)) {
+      return;
+    }
     try {
-      final records = await persistence?.read() ?? <LocalBooking>[];
-      for (final b in records) {
+      final records = _loaded
+          ? _records.values.toList()
+          : await persistence?.read() ?? <LocalBooking>[];
+      final restored = <LocalBooking>[];
+      for (final b in records.where(
+        (b) => b.referenceId != null || b.paymentReferenceId != null,
+      )) {
+        if (_localReferences && b.isLocal && references != null) {
+          final key = LocalReferenceRegistry.bookingKey(
+            b.id,
+            b.draft.requestId,
+          );
+          if (b.referenceId != null) {
+            await references!.assign(
+              ReferenceKind.booking,
+              key,
+              existingReference: b.referenceId,
+            );
+          }
+          if (b.paymentReferenceId != null) {
+            await references!.assign(
+              ReferenceKind.payment,
+              key,
+              existingReference: b.paymentReferenceId,
+            );
+          }
+        }
+      }
+      var enriched = false;
+      for (var b in records) {
+        if (_localReferences && b.isLocal && references != null) {
+          final key = LocalReferenceRegistry.bookingKey(
+            b.id,
+            b.draft.requestId,
+          );
+          final booking = await references!.assign(
+            ReferenceKind.booking,
+            key,
+            existingReference: b.referenceId,
+          );
+          final payment = b.receiptSubmittedAt == null
+              ? b.paymentReferenceId
+              : await references!.assign(
+                  ReferenceKind.payment,
+                  key,
+                  existingReference: b.paymentReferenceId,
+                );
+          enriched =
+              enriched ||
+              b.referenceId != booking ||
+              b.paymentReferenceId != payment;
+          b = b.withReferences(booking: booking, payment: payment);
+        }
+        restored.add(b);
+      }
+      if (enriched) await _save(restored);
+      for (final b in restored) {
         _records[b.id] = b;
         final number = int.parse(b.id.substring(5));
         if (number >= _nextId) _nextId = number + 1;
       }
       _loaded = true;
+      _referencesLoaded = _localReferences && references != null;
       storageError = null;
     } catch (_) {
       storageError =
@@ -133,6 +201,7 @@ class BookingStore extends ChangeNotifier {
     final next = records.toList();
     final ids = <String>{};
     for (final record in next) {
+      if (record.isHold) record.validateLifecycle();
       final expected = record.draft.quote;
       if (!record.id.startsWith('DEV-') ||
           !ids.add(record.id) ||
@@ -163,11 +232,16 @@ class BookingStore extends ChangeNotifier {
   }
 
   // Called when Home mounts; owner is the stable local profile identity.
-  int startVisit({String? customerId, bool Function()? developmentAllowed}) {
+  int startVisit({
+    String? customerId,
+    bool Function()? developmentAllowed,
+    bool localReferences = true,
+  }) {
     _records.removeWhere((_, b) => b.customerId == null);
     _development.clear();
     _active = true;
     _customerId = customerId;
+    _localReferences = localReferences;
     _developmentAllowed = developmentAllowed;
     return ++_visitId;
   }
@@ -211,6 +285,16 @@ class BookingStore extends ChangeNotifier {
   String? availabilityError(BookingDraft draft) {
     _expire(clock());
     for (final b in _records.values) {
+      if (b.customerId == _customerId &&
+          b.bookingState == BookingState.pending &&
+          (b.paymentStatus == PaymentStatus.unpaid ||
+              b.paymentStatus == PaymentStatus.submitted) &&
+          b.blocksAt(clock()) &&
+          !_sameRequest(b.draft, draft)) {
+        return 'You already have an unpaid reservation. View My Bookings.';
+      }
+    }
+    for (final b in [..._records.values, ..._development.values]) {
       if (b.blocksAt(clock()) &&
           _sameVehicle(b.draft, draft) &&
           draft.pickup.isBefore(b.draft.returnAt) &&
@@ -250,15 +334,18 @@ class BookingStore extends ChangeNotifier {
         }
         if (b.customerId == owner &&
             _sameRequest(b.draft, draft) &&
-            b.state != ReservationState.expired) {
+            !b.isTerminal) {
           return b;
         }
       }
       final error = validationError(draft, createdAt);
       if (error != null) throw ArgumentError(error);
-      for (final b in _records.values) {
+      for (final b in [..._records.values, ..._development.values]) {
         if (!b.blocksAt(createdAt)) continue;
-        if (b.customerId == owner) {
+        if (b.customerId == owner &&
+            b.bookingState == BookingState.pending &&
+            (b.paymentStatus == PaymentStatus.unpaid ||
+                b.paymentStatus == PaymentStatus.submitted)) {
           throw StateError(
             'You already have an unpaid reservation. View My Bookings.',
           );
@@ -271,8 +358,17 @@ class BookingStore extends ChangeNotifier {
           );
         }
       }
+      final internalId = 'MOCK-${(_nextId).toString().padLeft(6, '0')}';
+      final reference = _localReferences && references != null
+          ? await _assignReference(
+              ReferenceKind.booking,
+              LocalReferenceRegistry.bookingKey(internalId, draft.requestId),
+            )
+          : null;
+      checkVisit();
       final booking = LocalBooking(
-        id: 'MOCK-${(_nextId).toString().padLeft(6, '0')}',
+        id: internalId,
+        referenceId: reference,
         draft: draft,
         quote: draft.quote,
         createdAt: createdAt,
@@ -305,7 +401,33 @@ class BookingStore extends ChangeNotifier {
     return b;
   }
 
+  Future<String> _assignReference(
+    ReferenceKind kind,
+    String key, {
+    String? existingReference,
+  }) async {
+    try {
+      return await references!.assign(
+        kind,
+        key,
+        existingReference: existingReference,
+      );
+    } on ReferenceUnavailable {
+      throw StateError('Local reference storage is unavailable. Please retry.');
+    }
+  }
+
   void _requirePaymentOpen(LocalBooking b) {
+    if (b.isTerminal && b.bookingState != BookingState.expired) {
+      throw StateError(
+        'Receipt submission is unavailable for this ${b.bookingState.name} booking.',
+      );
+    }
+    if (!b.awaitingPayment && b.bookingState != BookingState.expired) {
+      throw StateError(
+        'Payment receipt already submitted. Awaiting staff review; it cannot be changed.',
+      );
+    }
     if (b.state == ReservationState.expired ||
         !clock().isBefore(b.expiresAt!)) {
       throw StateError(
@@ -421,10 +543,25 @@ class BookingStore extends ChangeNotifier {
         await _flushExpired();
         current = _paymentBooking(id, visitId, owner);
         _requirePaymentOpen(current);
-        final updated = current.withReceipt(
+        var updated = current.withReceipt(
           current.receipt,
           submittedAt: clock(),
         );
+        if (_localReferences && current.isLocal && references != null) {
+          final payment = await _assignReference(
+            ReferenceKind.payment,
+            LocalReferenceRegistry.bookingKey(
+              current.id,
+              current.draft.requestId,
+            ),
+            existingReference: current.paymentReferenceId,
+          );
+          _expire(clock());
+          await _flushExpired();
+          current = _paymentBooking(id, visitId, owner);
+          _requirePaymentOpen(current);
+          updated = updated.withReferences(payment: payment);
+        }
         await _persistReceiptMutation(current, updated);
         return updated;
       } finally {

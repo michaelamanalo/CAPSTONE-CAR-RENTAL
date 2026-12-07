@@ -4,6 +4,8 @@ import '../../../core/development/development_seed_controller.dart';
 import '../domain/customer_notification.dart';
 import '../data/notification_repository.dart';
 import '../data/notification_fixtures.dart';
+import '../../bookings/domain/local_booking.dart';
+import '../domain/booking_notification_events.dart';
 
 /// One Home visit owns notifications. No credentials or background delivery.
 final class NotificationController extends ChangeNotifier {
@@ -55,7 +57,9 @@ final class NotificationController extends ChangeNotifier {
           .timeout(const Duration(seconds: 15));
       if (!available || revision != _loadRevision) return;
       for (final n in loaded.where((n) => n.ownerId == ownerId && !n.seeded)) {
-        _records.putIfAbsent(n.id, () => n);
+        _records[n.id] = _records[n.id]?.read == true && !n.read
+            ? n.asRead()
+            : n;
       }
     } catch (_) {
       if (available && revision == _loadRevision) loadFailed = true;
@@ -91,6 +95,29 @@ final class NotificationController extends ChangeNotifier {
       seeded: development,
     );
     _publish();
+  }
+
+  void syncBookings(
+    Iterable<LocalBooking> bookings,
+    DateTime now, {
+    Duration nearingThreshold = const Duration(minutes: 5),
+  }) {
+    if (!available) return;
+    for (final b in bookings) {
+      for (final event in BookingNotificationEvents.create(
+        b,
+        ownerId,
+        now,
+        nearingThreshold: nearingThreshold,
+      )) {
+        if (_records.containsKey(event.id) ||
+            event.seeded && (!kDebugMode || !_developmentActive)) {
+          continue;
+        }
+        _records[event.id] = event;
+        _publish();
+      }
+    }
   }
 
   void markRead(String id) {

@@ -84,6 +84,8 @@ void main() {
       expect(c.requests, hasLength(1));
       expect(c.current!.category, AssistanceCategory.accident);
       expect(c.current!.description, 'Tyre issue');
+      expect(c.current!.referenceId, 'SGT-SOS-00002');
+      expect(find.text('SOS reference: SGT-SOS-00002'), findsOneWidget);
       expect(find.text('Saved locally. No staff delivery.'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -99,13 +101,10 @@ void main() {
       await chooseTab(tester, 'Bookings');
       await openStoredBooking(tester, 'MOCK-000001');
       await tapVisible(tester, find.text('Emergency assistance'));
-      expect(
-        find.textContaining('Local mock booking: MOCK-000001'),
-        findsOneWidget,
-      );
+      expect(find.text('Booking reference: SGT-Booking-00005'), findsOneWidget);
       await beginSos(tester);
       await review(tester);
-      expect(find.text('Local mock booking: MOCK-000001'), findsOneWidget);
+      expect(find.text('Booking reference: SGT-Booking-00005'), findsWidgets);
       await tester.tap(find.text('Save locally'));
       await tester.pumpAndSettle();
       final c = tester

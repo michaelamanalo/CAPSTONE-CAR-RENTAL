@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../../../core/references/local_reference_scope.dart';
+import '../../../core/references/reference_label.dart';
 
 import '../../profile/presentation/customer_entry_gate.dart';
 import '../../profile/customer_profile_controller.dart';
@@ -33,6 +38,8 @@ import '../../bookings/presentation/booking_details_screen.dart';
 import '../../emergency/domain/emergency_request.dart';
 import '../../notifications/domain/customer_notification.dart';
 import '../../notifications/data/notification_repository.dart';
+import '../../notifications/data/preferences_notification_repository.dart';
+import '../../notifications/presentation/notification_repository_scope.dart';
 import '../../notifications/presentation/notification_controller.dart';
 import '../../notifications/presentation/notification_center_screen.dart';
 
@@ -66,7 +73,7 @@ class _HomeContent extends StatefulWidget {
   State<_HomeContent> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<_HomeContent> {
+class _HomeScreenState extends State<_HomeContent> with WidgetsBindingObserver {
   int _selectedTab = 0;
   int _previousMainTab = 0;
   BookingStore? _bookings;
@@ -85,6 +92,33 @@ class _HomeScreenState extends State<_HomeContent> {
   NotificationController? _notifications;
 
   late final CustomerSession _customerSession;
+  Timer? _reminderTimer;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _setReminderTimer(
+      WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+  }
+
+  void _setReminderTimer(bool foreground) {
+    _reminderTimer?.cancel();
+    if (foreground) {
+      _reminderTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (!_leavingHome) _bookings?.refresh().catchError((Object _) {});
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _setReminderTimer(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed) {
+      _bookings?.refresh().catchError((Object _) {});
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -93,6 +127,7 @@ class _HomeScreenState extends State<_HomeContent> {
     if (_bookings == null) {
       _bookings = BookingScope.read(context);
       _bookingVisitId = _bookings!.startVisit(
+        localReferences: _auth?.identity?.isBackend != true,
         customerId: widget.demoSession != null
             ? null
             : CustomerProfileScope.maybeOf(context)?.owner?.userId,
@@ -114,7 +149,9 @@ class _HomeScreenState extends State<_HomeContent> {
             _auth?.identity?.isBackend != true,
       );
       _emergency = EmergencyController(
-        repository: LocalEmergencyRepository(),
+        repository: LocalEmergencyRepository(
+          references: LocalReferenceScope.maybeOf(context),
+        ),
         locationService:
             widget.locationService ?? GeolocatorPhoneLocationService(),
         customerReference:
@@ -129,9 +166,16 @@ class _HomeScreenState extends State<_HomeContent> {
         isOwnerActive: () => _emergency!.active,
         canUseDevelopment: () => _emergency!.available,
       );
+      final notificationOwner = widget.demoSession != null
+          ? _customerSession.displayReference
+          : CustomerProfileScope.maybeOf(context)?.owner?.userId ??
+                _customerSession.displayReference;
       _notifications = NotificationController(
-        repository: LocalNotificationRepository(),
-        ownerId: _auth?.identity?.userId ?? _customerSession.displayReference,
+        repository: widget.demoSession != null
+            ? LocalNotificationRepository()
+            : NotificationRepositoryScope.maybeOf(context) ??
+                  PreferencesNotificationRepository(),
+        ownerId: notificationOwner,
         isOwnerActive: () =>
             !_leavingHome && _bookings!.isActiveVisit(_bookingVisitId!),
         canUseLocal: () => _auth?.identity?.isBackend != true,
@@ -151,38 +195,26 @@ class _HomeScreenState extends State<_HomeContent> {
     _emergency?.applyDevelopment(_development!);
     _navigation?.applyDevelopment(_development!);
     _notifications?.applyDevelopment(_development!);
+    _syncLocalNotifications();
   }
 
   void _syncLocalNotifications() {
     final c = _notifications;
     if (c == null || !c.available) return;
-    for (final booking in _bookings!.bookings.where(
-      (b) => !b.id.startsWith('DEV-'),
-    )) {
-      c.recordLocal(
-        id: 'booking-${booking.id}',
-        category: NotificationCategory.booking,
-        title: 'Mock booking saved locally',
-        body:
-            '${booking.id} is saved locally. View My Bookings for its current reservation status. No staff approval.',
-        reference: NotificationReference(
-          NotificationDestination.booking,
-          booking.id,
-        ),
-      );
-    }
+    c.syncBookings(_bookings!.bookings, _bookings!.clock());
     for (final request in _emergency!.requests.where(
       (r) => !r.seeded && r.state == LocalEmergencyState.savedLocally,
     )) {
       c.recordLocal(
-        id: 'emergency-${request.id}',
+        id: 'emergency-${request.id}-${request.localReferenceKey ?? 'legacy'}',
         category: NotificationCategory.emergency,
         title: 'Assistance example saved locally',
         body:
-            '${request.id} is stored on this visit. No staff or emergency services were contacted.',
+            '${request.referenceId ?? 'A local assistance example'} is stored on this visit. No staff or emergency services were contacted.',
         reference: NotificationReference(
           NotificationDestination.emergency,
           request.id,
+          instanceKey: request.localReferenceKey,
         ),
       );
     }
@@ -213,7 +245,11 @@ class _HomeScreenState extends State<_HomeContent> {
               _messaging!.messages.any((m) => m.id == ref.recordId),
         NotificationDestination.emergency =>
           _emergency!.available &&
-              _emergency!.requests.any((r) => r.id == ref.recordId),
+              _emergency!.requests.any(
+                (r) =>
+                    r.id == ref.recordId &&
+                    r.localReferenceKey == ref.instanceKey,
+              ),
       };
 
   Future<bool> _openNotificationRecord(CustomerNotification n) async {
@@ -240,7 +276,9 @@ class _HomeScreenState extends State<_HomeContent> {
           await _openChat();
         case NotificationDestination.emergency:
           final request = _emergency!.requests.firstWhere(
-            (r) => r.id == n.reference!.recordId,
+            (r) =>
+                r.id == n.reference!.recordId &&
+                r.localReferenceKey == n.reference!.instanceKey,
           );
           var closed = false;
           await showDialog<void>(
@@ -256,7 +294,12 @@ class _HomeScreenState extends State<_HomeContent> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Local reference: ${request.id}'),
+                  ReferenceLabel(
+                    label: 'SOS reference',
+                    value: request.referenceId,
+                    local: true,
+                    copyLabel: 'Copy SOS reference',
+                  ),
                   Text(request.category.label),
                   if (request.description.isNotEmpty) Text(request.description),
                   Text('Local state: ${request.state.label}'),
@@ -407,6 +450,8 @@ class _HomeScreenState extends State<_HomeContent> {
 
   @override
   void dispose() {
+    _reminderTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     // Also clear when the route is removed or the whole app is unmounted.
     widget.demoSession?.clear();
     _development?.removeListener(_syncMessageFixtures);

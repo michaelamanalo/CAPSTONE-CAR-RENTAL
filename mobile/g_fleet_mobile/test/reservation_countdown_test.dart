@@ -97,7 +97,7 @@ void main() {
       now = now.add(const Duration(minutes: 17));
       store = freshStore();
       await openApp();
-      expect(find.text('Reference: ${b.id}'), findsOneWidget);
+      expect(find.text('Reference: ${b.displayReference}'), findsOneWidget);
       expect(find.textContaining('00:43:00'), findsOneWidget);
       expect(store.bookings.single.expiresAt, b.expiresAt);
       await tester.pumpWidget(const SizedBox.shrink());

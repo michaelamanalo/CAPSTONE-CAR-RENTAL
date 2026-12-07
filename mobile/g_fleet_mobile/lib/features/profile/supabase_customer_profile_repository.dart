@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/customer_auth.dart';
 import 'customer_profile.dart';
 import 'customer_profile_repository.dart';
+import '../../core/references/sgt_reference.dart';
 
 /// Backend ownership is checked against the SDK session, never stored contacts.
 final class SupabaseCustomerProfileRepository
@@ -116,6 +117,10 @@ final class SupabaseCustomerProfileRepository
       updatedAt: _timestamp(row['updated_at'], manila: false),
       isActive: true,
       isLocal: false,
+      referenceId: SgtReference.readOptional(
+        row['reference_id'],
+        ReferenceKind.customer,
+      ),
     );
     if (!profile.belongsTo(owner)) throw const CustomerProfileUnavailable();
     return profile;

@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/references/reference_label.dart';
+import '../../bookings/presentation/booking_scope.dart';
+
 import '../../../core/widgets/service_availability_notice.dart';
 import '../../../core/location/location_preview.dart';
 import '../../../core/location/location_actions.dart';
@@ -134,7 +137,16 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                 Text(c.category.label),
                 if (c.description.isNotEmpty) Text(c.description),
                 if (c.validatedBooking != null)
-                  Text('Local mock booking: ${c.validatedBooking}'),
+                  ReferenceLabel(
+                    label: 'Booking reference',
+                    value: context
+                        .getInheritedWidgetOfExactType<BookingScope>()
+                        ?.notifier
+                        ?.findById(c.validatedBooking!)
+                        ?.referenceId,
+                    local: true,
+                    copyLabel: 'Copy booking reference',
+                  ),
                 LocationPreview(result: c.location),
                 const Text(localEmergencyNotice),
               ],
@@ -288,10 +300,19 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                         ),
                       ),
                     ],
-                    if (c.validatedBooking != null)
-                      Text(
-                        'Local mock booking: ${c.validatedBooking}. Not proof of an active rental.',
+                    if (c.validatedBooking != null) ...[
+                      ReferenceLabel(
+                        label: 'Booking reference',
+                        value: context
+                            .getInheritedWidgetOfExactType<BookingScope>()
+                            ?.notifier
+                            ?.findById(c.validatedBooking!)
+                            ?.referenceId,
+                        local: true,
+                        copyLabel: 'Copy booking reference',
                       ),
+                      const Text('Not proof of an active rental.'),
+                    ],
                     if (c.busy) const LinearProgressIndicator(),
                     Semantics(
                       container: true,
@@ -308,7 +329,12 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                       }),
                     ),
                     if (c.current != null)
-                      Text('Local reference: ${c.current!.id}'),
+                      ReferenceLabel(
+                        label: 'SOS reference',
+                        value: c.current!.referenceId,
+                        local: c.current!.isLocal,
+                        copyLabel: 'Copy SOS reference',
+                      ),
                     if (c.state == LocalEmergencyState.savedLocally ||
                         frozenRetry)
                       OutlinedButton(
@@ -335,8 +361,11 @@ class _EmergencyScreenState extends State<EmergencyScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Fictional development request: ${request.id}',
+                              ReferenceLabel(
+                                label: 'Fictional SOS reference',
+                                value: request.referenceId,
+                                local: true,
+                                copyLabel: 'Copy SOS reference',
                               ),
                               Text(request.description),
                               Text(

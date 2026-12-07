@@ -95,6 +95,7 @@ class MyBookingsScreen extends StatelessWidget {
                   booking: booking,
                   emergency: emergency,
                   navigation: navigation,
+                  onCreateReservation: onBrowseVehicles,
                   isDemo: isDemo,
                 );
               },

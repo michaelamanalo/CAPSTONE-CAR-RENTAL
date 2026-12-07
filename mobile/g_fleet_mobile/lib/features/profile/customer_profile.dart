@@ -1,4 +1,5 @@
 import '../auth/customer_auth.dart';
+import '../../core/references/sgt_reference.dart';
 import '../auth/presentation/auth_validators.dart';
 
 /// Unverified contact details; formatting does not establish contact ownership.
@@ -67,10 +68,24 @@ final class CustomerProfile {
     required this.updatedAt,
     required this.isActive,
     required this.isLocal,
+    this.referenceId,
   });
   final String userId, authUserId, name, email, phoneNumber;
   final DateTime createdAt, updatedAt;
   final bool isActive, isLocal;
+  final String? referenceId;
+  CustomerProfile withReference(String value) => CustomerProfile(
+    userId: userId,
+    authUserId: authUserId,
+    name: name,
+    email: email,
+    phoneNumber: phoneNumber,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    isActive: isActive,
+    isLocal: isLocal,
+    referenceId: value,
+  );
   String get role => 'customer';
 
   bool belongsTo(CustomerIdentity owner) =>
@@ -102,6 +117,7 @@ final class CustomerProfile {
     'updated_at': updatedAt.toUtc().toIso8601String(),
     'is_active': isActive,
     'local_prototype': isLocal,
+    'reference_id': ?referenceId,
   };
 
   factory CustomerProfile.fromJson(Map<String, dynamic> json) {
@@ -118,6 +134,10 @@ final class CustomerProfile {
       updatedAt: DateTime.parse(json['updated_at'] as String),
       isActive: json['is_active'] as bool,
       isLocal: json['local_prototype'] as bool,
+      referenceId: SgtReference.readOptional(
+        json['reference_id'],
+        ReferenceKind.customer,
+      ),
     );
   }
 }

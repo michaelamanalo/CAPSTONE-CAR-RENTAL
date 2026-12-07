@@ -6,6 +6,7 @@ import '../../../core/development/development_seed_controller.dart';
 import '../../../core/location/phone_location_service.dart';
 import '../data/emergency_repository.dart';
 import '../domain/emergency_request.dart';
+import '../../../core/references/local_fixture_references.dart';
 
 enum DevelopmentEmergencyScenario {
   locationAvailable,
@@ -235,6 +236,7 @@ final class EmergencyController extends ChangeNotifier {
         _seeded.add(
           EmergencyRequest(
             id: 'DEV-SOS-1',
+            referenceId: LocalFixtureReferences.sos,
             customerReference: customerReference,
             category: AssistanceCategory.breakdown,
             createdAt: seed.referenceTime,
