@@ -2,7 +2,7 @@
 
 ## Initial state and scope
 
-Implementation date: 2026-12-07 (Asia/Manila). Branch: `FLUTTER-FRESH-START`.
+Implementation date: 2026-12-07 (Asia/Manila). Branch:`FLUTTER-FRESH-START`.
 The working tree already contained uncommitted Task 024.2.3 lifecycle and
 notification implementation, tests and reports, plus the profile debug logout.
 Those changes were retained. No applicable `AGENTS.md` was found in the workspace
