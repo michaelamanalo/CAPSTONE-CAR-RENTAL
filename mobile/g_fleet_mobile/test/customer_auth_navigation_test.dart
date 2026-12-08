@@ -50,7 +50,10 @@ void main() {
       await tester.pumpAndSettle();
       await enterCustomerHome(tester);
       final store = currentStore(tester);
-      await store.confirm(exampleDraft(), visitId: store.visitId);
+      await expectLater(
+        store.confirm(exampleDraft(), visitId: store.visitId),
+        throwsStateError,
+      );
       await chooseTab(tester, 'Profile');
       expect(
         CustomerProfileScope.maybeOf(
@@ -67,13 +70,13 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(store.bookings.length, 1);
+      expect(store.bookings, isEmpty);
       repo.emitNetworkFailure();
       await tester.pumpAndSettle();
-      expect(store.bookings.length, 1);
+      expect(store.bookings, isEmpty);
       expect(find.text('Customer Profile'), findsNothing);
       await tapVisible(tester, find.text('Retry customer access'));
-      expect(store.bookings.length, 1);
+      expect(store.bookings, isEmpty);
       expect(
         CustomerProfileScope.maybeOf(
           tester.element(find.byType(Scaffold).first),
@@ -82,7 +85,7 @@ void main() {
       );
       repo.emit(const CustomerIdentity('provider-b', isBackend: true));
       await tester.pumpAndSettle();
-      expect(find.text('Find your next ride'), findsOneWidget);
+      expect(find.text('Vehicle service unavailable'), findsOneWidget);
       expect(store.bookings, isEmpty);
       await enterCustomerHome(tester);
       await chooseTab(tester, 'Profile');

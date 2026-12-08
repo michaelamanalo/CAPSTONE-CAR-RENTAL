@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/data/customer_data_source.dart';
+import '../../../core/widgets/data_source_unavailable.dart';
+
 import '../../../core/references/local_reference_scope.dart';
 import '../../../core/references/reference_label.dart';
 
@@ -56,13 +59,20 @@ class HomeScreen extends StatelessWidget {
     demoSession: demoSession,
     builder: (context) => _HomeContent(
       key: ValueKey(widgetOwner(context)),
-      demoSession: demoSession,
+      demoSession:
+          CustomerAuthScope.maybeOf(context)?.identity?.isBackend == true
+          ? null
+          : demoSession,
       locationService: locationService,
     ),
   );
 
   Object? widgetOwner(BuildContext context) =>
-      demoSession ?? CustomerProfileScope.maybeOf(context)?.owner?.userId;
+      demoSession ??
+      (
+        CustomerProfileScope.maybeOf(context)?.owner?.userId,
+        CustomerProfileScope.maybeOf(context)?.owner?.isBackend,
+      );
 }
 
 class _HomeContent extends StatefulWidget {
@@ -127,7 +137,12 @@ class _HomeScreenState extends State<_HomeContent> with WidgetsBindingObserver {
     if (_bookings == null) {
       _bookings = BookingScope.read(context);
       _bookingVisitId = _bookings!.startVisit(
-        localReferences: _auth?.identity?.isBackend != true,
+        sourceMode: customerDataSource(
+          backendIdentity:
+              _auth?.identity?.isBackend == true ||
+              CustomerProfileScope.maybeOf(context)?.owner?.isBackend == true,
+          demo: widget.demoSession != null,
+        ),
         customerId: widget.demoSession != null
             ? null
             : CustomerProfileScope.maybeOf(context)?.owner?.userId,
@@ -568,7 +583,13 @@ class _HomeScreenState extends State<_HomeContent> with WidgetsBindingObserver {
         child: IndexedStack(
           index: _selectedTab,
           children: [
-            VehicleDashboard(onVehicleSelected: _openVehicle),
+            _bookings!.localOperationsAvailable
+                ? VehicleDashboard(onVehicleSelected: _openVehicle)
+                : const DataSourceUnavailable(
+                    title: 'Vehicle service unavailable',
+                    message:
+                        'Vehicle catalogue is not connected for this account.',
+                  ),
             MyBookingsScreen(
               navigation: _navigation,
               emergency: _emergency,

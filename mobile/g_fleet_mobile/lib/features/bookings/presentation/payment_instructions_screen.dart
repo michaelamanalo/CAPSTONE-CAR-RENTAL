@@ -9,6 +9,7 @@ import '../data/receipt_files.dart';
 import '../domain/local_booking.dart';
 import '../domain/payment_instructions.dart';
 import 'booking_scope.dart';
+import 'booking_source_gate.dart';
 import 'rental_shop.dart';
 import 'widgets/booking_page.dart';
 import 'widgets/booking_summary.dart';
@@ -100,6 +101,9 @@ class _PaymentInstructionsScreenState extends State<PaymentInstructionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (localBookingUnavailable(context)) {
+      return const BackendBookingUnavailablePage();
+    }
     final b = _store!.findById(widget.bookingId);
     if (b == null || !b.isHold) {
       return BookingPage(

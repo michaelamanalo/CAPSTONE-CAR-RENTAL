@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
 import 'booking_scope.dart';
+import 'booking_source_gate.dart';
+import '../../../core/data/customer_data_source.dart';
+import '../../../core/widgets/data_source_unavailable.dart';
 import 'widgets/booking_card.dart';
 import '../../emergency/presentation/emergency_controller.dart';
 import '../../navigation/presentation/navigation_controller.dart';
@@ -26,6 +29,12 @@ class MyBookingsScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
+        if (localBookingUnavailable(context)) {
+          return const DataSourceUnavailable(
+            title: 'Bookings unavailable',
+            message: backendBookingUnavailable,
+          );
+        }
         final bookings = store.bookings.toList()
           ..sort((a, b) {
             final byTime = b.createdAt.compareTo(a.createdAt);

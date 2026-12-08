@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/data/customer_data_source.dart';
+
 import '../core/references/local_reference_registry.dart';
 import '../core/references/local_reference_scope.dart';
 
@@ -101,10 +103,21 @@ class _GFleetAppState extends State<GFleetApp> with WidgetsBindingObserver {
     final owner = _auth.identity != null
         ? (userId: _auth.identity!.userId, isBackend: _auth.identity!.isBackend)
         : null;
-    if (_lastOwner != owner) {
+    final ownerChanged = _lastOwner != owner;
+    if (ownerChanged) {
       _lastOwner = owner;
       _bookings.endVisit(notify: false);
       _navigationEpoch++;
+    }
+    // A token/status notification for the same local owner must not turn an
+    // active, isolated demo visit into an ordinary local visit.
+    if (ownerChanged ||
+        _auth.identity?.isBackend == true ||
+        _bookings.sourceMode != CustomerDataSource.developmentDemo) {
+      _bookings.setSourceMode(
+        customerDataSource(backendIdentity: _auth.identity?.isBackend == true),
+        notify: false,
+      );
     }
     _profile.syncAuth(_auth);
     setState(() {});

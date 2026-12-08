@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/data/customer_data_source.dart';
+
 import '../domain/booking_draft.dart';
 import '../domain/local_booking.dart';
 import '../domain/rental_pricing.dart';
@@ -31,14 +33,17 @@ class BookingStore extends ChangeNotifier {
   final Duration holdDuration;
   final ReceiptFiles receiptFiles;
   final LocalReferenceRegistry? references;
-  bool _localReferences = true;
+  CustomerDataSource _sourceMode = CustomerDataSource.localPrototype;
   final Map<String, LocalBooking> _records = {};
+  final Map<String, LocalBooking> _demoRecords = {};
   final Map<String, LocalBooking> _development = {};
   Future<void> _queue = Future.value();
   bool _loaded = false, _disposed = false;
   bool _referencesLoaded = false;
   int _expiryRevision = 0, _savedExpiryRevision = 0;
   int _nextId = 1;
+  int _demoNextId = 1;
+  String? _demoReferenceNamespace;
   int _visitId = 0;
   bool _active = false;
   String? _customerId;
@@ -46,6 +51,33 @@ class BookingStore extends ChangeNotifier {
   String? storageError;
 
   int get visitId => _visitId;
+  CustomerDataSource get sourceMode => _sourceMode;
+  bool get localOperationsAvailable =>
+      _sourceMode != CustomerDataSource.backend &&
+      (_sourceMode != CustomerDataSource.developmentDemo || kDebugMode);
+  Map<String, LocalBooking> get _visitRecords =>
+      _sourceMode == CustomerDataSource.developmentDemo
+      ? _demoRecords
+      : _records;
+  String _bookingReferenceKey(String id, String requestId) {
+    final key = LocalReferenceRegistry.bookingKey(id, requestId);
+    return _sourceMode == CustomerDataSource.developmentDemo
+        ? 'demo:$_demoReferenceNamespace:$key'
+        : key;
+  }
+
+  void _requireLocal() {
+    if (!localOperationsAvailable) throw StateError(backendBookingUnavailable);
+  }
+
+  void setSourceMode(CustomerDataSource source, {bool notify = true}) {
+    if (_sourceMode == source) return;
+    endVisit(notify: false);
+    _sourceMode = source;
+    storageError = null;
+    if (notify) _notify();
+  }
+
   bool isActiveVisit(int id) => !_disposed && _active && id == _visitId;
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -58,18 +90,25 @@ class BookingStore extends ChangeNotifier {
   }
 
   List<LocalBooking> get bookings {
+    if (!localOperationsAvailable || !_active || _disposed) return const [];
     _expire(clock());
     if (!_active || _disposed) return const [];
     return List.unmodifiable([
-      ..._records.values.where((b) => b.customerId == _customerId),
+      ..._visitRecords.values.where(
+        (b) => b.isLocal && b.customerId == _customerId,
+      ),
       ..._development.values,
     ]);
   }
 
   void _expire(DateTime now) {
-    for (final records in [_records, _development]) {
+    if (!localOperationsAvailable) return;
+    for (final records in [_visitRecords, _development]) {
       for (final b in records.values.toList()) {
-        if (b.isHold && b.awaitingPayment && !now.isBefore(b.expiresAt!)) {
+        if (b.isLocal &&
+            b.isHold &&
+            b.awaitingPayment &&
+            !now.isBefore(b.expiresAt!)) {
           records[b.id] = b.expired();
           if (identical(records, _records)) {
             _expiryRevision++;
@@ -79,7 +118,15 @@ class BookingStore extends ChangeNotifier {
     }
   }
 
-  Future<void> _save(Iterable<LocalBooking> records) async {
+  Future<void> _save(
+    Iterable<LocalBooking> records, {
+    CustomerDataSource? source,
+  }) async {
+    final target = source ?? _sourceMode;
+    if (target == CustomerDataSource.backend) {
+      throw StateError(backendBookingUnavailable);
+    }
+    if (target == CustomerDataSource.developmentDemo) return;
     try {
       await persistence?.write(
         records.where((b) => b.customerId != null).toList(),
@@ -91,20 +138,22 @@ class BookingStore extends ChangeNotifier {
     }
   }
 
-  Future<void> _load() async {
-    if (_loaded &&
-        (_referencesLoaded || !_localReferences || references == null)) {
+  Future<void> _load({void Function()? checkCurrent}) async {
+    _requireLocal();
+    if (_sourceMode == CustomerDataSource.developmentDemo) return;
+    if (_loaded && (_referencesLoaded || references == null)) {
       return;
     }
     try {
       final records = _loaded
           ? _records.values.toList()
           : await persistence?.read() ?? <LocalBooking>[];
+      checkCurrent?.call();
       final restored = <LocalBooking>[];
       for (final b in records.where(
         (b) => b.referenceId != null || b.paymentReferenceId != null,
       )) {
-        if (_localReferences && b.isLocal && references != null) {
+        if (b.isLocal && references != null) {
           final key = LocalReferenceRegistry.bookingKey(
             b.id,
             b.draft.requestId,
@@ -115,6 +164,7 @@ class BookingStore extends ChangeNotifier {
               key,
               existingReference: b.referenceId,
             );
+            checkCurrent?.call();
           }
           if (b.paymentReferenceId != null) {
             await references!.assign(
@@ -122,12 +172,13 @@ class BookingStore extends ChangeNotifier {
               key,
               existingReference: b.paymentReferenceId,
             );
+            checkCurrent?.call();
           }
         }
       }
       var enriched = false;
       for (var b in records) {
-        if (_localReferences && b.isLocal && references != null) {
+        if (b.isLocal && references != null) {
           final key = LocalReferenceRegistry.bookingKey(
             b.id,
             b.draft.requestId,
@@ -137,6 +188,7 @@ class BookingStore extends ChangeNotifier {
             key,
             existingReference: b.referenceId,
           );
+          checkCurrent?.call();
           final payment = b.receiptSubmittedAt == null
               ? b.paymentReferenceId
               : await references!.assign(
@@ -144,6 +196,7 @@ class BookingStore extends ChangeNotifier {
                   key,
                   existingReference: b.paymentReferenceId,
                 );
+          checkCurrent?.call();
           enriched =
               enriched ||
               b.referenceId != booking ||
@@ -153,13 +206,14 @@ class BookingStore extends ChangeNotifier {
         restored.add(b);
       }
       if (enriched) await _save(restored);
+      checkCurrent?.call();
       for (final b in restored) {
         _records[b.id] = b;
         final number = int.parse(b.id.substring(5));
         if (number >= _nextId) _nextId = number + 1;
       }
       _loaded = true;
-      _referencesLoaded = _localReferences && references != null;
+      _referencesLoaded = references != null;
       storageError = null;
     } catch (_) {
       storageError =
@@ -169,20 +223,39 @@ class BookingStore extends ChangeNotifier {
   }
 
   /// Restore/expire before admission and after resume. Fail closed on bad storage.
-  Future<void> refresh() => _serial(() async {
-    try {
-      await _load();
-      _expire(clock());
-      await _flushExpired();
-    } finally {
-      _notify();
+  Future<void> refresh() {
+    if (!localOperationsAvailable || !_active || _disposed) {
+      return Future.value();
     }
-  });
+    final visit = _visitId;
+    void checkCurrent() {
+      _requireLocal();
+      if (!isActiveVisit(visit)) {
+        throw StateError('The customer visit has ended.');
+      }
+    }
 
-  Future<void> _flushExpired() async {
+    return _serial(() async {
+      try {
+        checkCurrent();
+        await _load(checkCurrent: checkCurrent);
+        checkCurrent();
+        _expire(clock());
+        await _flushExpired();
+      } finally {
+        _notify();
+      }
+    });
+  }
+
+  Future<void> _flushExpired({bool completeLocalWrite = false}) async {
+    if (_sourceMode != CustomerDataSource.localPrototype &&
+        !completeLocalWrite) {
+      return;
+    }
     while (_savedExpiryRevision != _expiryRevision) {
       final revision = _expiryRevision;
-      await _save(_records.values);
+      await _save(_records.values, source: CustomerDataSource.localPrototype);
       _savedExpiryRevision = revision;
     }
   }
@@ -193,6 +266,7 @@ class BookingStore extends ChangeNotifier {
     required int visitId,
   }) {
     if (!kDebugMode ||
+        !localOperationsAvailable ||
         _developmentAllowed?.call() != true ||
         !_active ||
         visitId != _visitId) {
@@ -221,6 +295,7 @@ class BookingStore extends ChangeNotifier {
 
   void clearDevelopmentBookings({required int visitId}) {
     if (!kDebugMode ||
+        !localOperationsAvailable ||
         _developmentAllowed?.call() != true ||
         !_active ||
         visitId != _visitId ||
@@ -235,13 +310,18 @@ class BookingStore extends ChangeNotifier {
   int startVisit({
     String? customerId,
     bool Function()? developmentAllowed,
-    bool localReferences = true,
+    CustomerDataSource? sourceMode,
   }) {
+    if (sourceMode != null) setSourceMode(sourceMode, notify: false);
     _records.removeWhere((_, b) => b.customerId == null);
+    _demoRecords.clear();
+    _demoNextId = 1;
+    _demoReferenceNamespace = _sourceMode == CustomerDataSource.developmentDemo
+        ? LocalReferenceRegistry.newLocalKey()
+        : null;
     _development.clear();
     _active = true;
     _customerId = customerId;
-    _localReferences = localReferences;
     _developmentAllowed = developmentAllowed;
     return ++_visitId;
   }
@@ -249,6 +329,7 @@ class BookingStore extends ChangeNotifier {
   void endVisit({int? visitId, bool notify = true}) {
     if (visitId != null && visitId != _visitId) return;
     _records.removeWhere((_, b) => b.customerId == null);
+    _demoRecords.clear();
     _development.clear();
     _active = false;
     _customerId = null;
@@ -283,8 +364,9 @@ class BookingStore extends ChangeNotifier {
       a.pickup.isAtSameMomentAs(b.pickup) &&
       a.returnAt.isAtSameMomentAs(b.returnAt);
   String? availabilityError(BookingDraft draft) {
+    if (!localOperationsAvailable) return backendBookingUnavailable;
     _expire(clock());
-    for (final b in _records.values) {
+    for (final b in _visitRecords.values.where((b) => b.isLocal)) {
       if (b.customerId == _customerId &&
           b.bookingState == BookingState.pending &&
           (b.paymentStatus == PaymentStatus.unpaid ||
@@ -294,7 +376,10 @@ class BookingStore extends ChangeNotifier {
         return 'You already have an unpaid reservation. View My Bookings.';
       }
     }
-    for (final b in [..._records.values, ..._development.values]) {
+    for (final b in [
+      ..._visitRecords.values,
+      ..._development.values,
+    ].where((b) => b.isLocal)) {
       if (b.blocksAt(clock()) &&
           _sameVehicle(b.draft, draft) &&
           draft.pickup.isBefore(b.draft.returnAt) &&
@@ -312,8 +397,10 @@ class BookingStore extends ChangeNotifier {
     DateTime? now,
   }) {
     final owner = _customerId;
+    final source = _sourceMode;
     return _serial(() async {
       void checkVisit() {
+        _requireLocal();
         if (!isActiveVisit(visitId) || owner != _customerId) {
           throw StateError(
             'This Home visit has ended. Start a new local booking from Home.',
@@ -322,13 +409,13 @@ class BookingStore extends ChangeNotifier {
       }
 
       checkVisit();
-      await _load();
+      await _load(checkCurrent: checkVisit);
       checkVisit();
       final createdAt = now ?? clock();
       _expire(createdAt);
       await _flushExpired();
       checkVisit();
-      for (final b in _records.values) {
+      for (final b in _visitRecords.values.where((b) => b.isLocal)) {
         if (b.customerId == owner && b.draft.requestId == draft.requestId) {
           return b;
         }
@@ -340,7 +427,10 @@ class BookingStore extends ChangeNotifier {
       }
       final error = validationError(draft, createdAt);
       if (error != null) throw ArgumentError(error);
-      for (final b in [..._records.values, ..._development.values]) {
+      for (final b in [
+        ..._visitRecords.values,
+        ..._development.values,
+      ].where((b) => b.isLocal)) {
         if (!b.blocksAt(createdAt)) continue;
         if (b.customerId == owner &&
             b.bookingState == BookingState.pending &&
@@ -358,11 +448,15 @@ class BookingStore extends ChangeNotifier {
           );
         }
       }
-      final internalId = 'MOCK-${(_nextId).toString().padLeft(6, '0')}';
-      final reference = _localReferences && references != null
+      final records = _visitRecords;
+      final nextId = source == CustomerDataSource.developmentDemo
+          ? _demoNextId
+          : _nextId;
+      final internalId = 'MOCK-${nextId.toString().padLeft(6, '0')}';
+      final reference = references != null
           ? await _assignReference(
               ReferenceKind.booking,
-              LocalReferenceRegistry.bookingKey(internalId, draft.requestId),
+              _bookingReferenceKey(internalId, draft.requestId),
             )
           : null;
       checkVisit();
@@ -376,26 +470,38 @@ class BookingStore extends ChangeNotifier {
         expiresAt: createdAt.add(holdDuration),
       );
       final savedRevision = _expiryRevision;
-      await _save([..._records.values, booking]);
+      await _save([...records.values, booking], source: source);
       // Once persisted, keep the booking even if its screen/visit was closed.
       if (owner != null || isActiveVisit(visitId)) {
-        _records[booking.id] = booking;
+        records[booking.id] = booking;
       }
-      _nextId++;
-      _savedExpiryRevision = savedRevision;
+      if (source == CustomerDataSource.developmentDemo) {
+        _demoNextId++;
+      } else {
+        _nextId++;
+      }
+      if (source == CustomerDataSource.localPrototype) {
+        _savedExpiryRevision = savedRevision;
+      }
       _notify();
+      checkVisit();
       return booking;
     });
   }
 
-  LocalBooking _paymentBooking(String id, int visit, String? owner) {
+  void _requireVisit(int visit, String? owner) {
+    _requireLocal();
     if (!isActiveVisit(visit) || owner != _customerId) {
       throw StateError(
         'This customer visit has ended. Reopen your saved booking.',
       );
     }
-    final b = _records[id];
-    if (b == null || b.customerId != owner || !b.isHold) {
+  }
+
+  LocalBooking _paymentBooking(String id, int visit, String? owner) {
+    _requireVisit(visit, owner);
+    final b = _visitRecords[id];
+    if (b == null || !b.isLocal || b.customerId != owner || !b.isHold) {
       throw StateError('This booking is unavailable for this customer.');
     }
     return b;
@@ -445,20 +551,27 @@ class BookingStore extends ChangeNotifier {
     LocalBooking original,
     LocalBooking updated,
   ) async {
-    await _save(_records.values.map((b) => b.id == original.id ? updated : b));
+    final records = _visitRecords;
+    final source = _sourceMode;
+    await _save(
+      records.values.map((b) => b.id == original.id ? updated : b),
+      source: source,
+    );
     // The write itself may outlast the hold. Never overwrite an expiry already
     // observed by a countdown/read, or publish a late submitted payment state.
-    if (_records[original.id]?.state == ReservationState.expired ||
+    if (records[original.id]?.state == ReservationState.expired ||
         !clock().isBefore(original.expiresAt!)) {
-      _records[original.id] = original.expired();
-      _expiryRevision++;
-      await _flushExpired();
+      records[original.id] = original.expired();
+      if (source == CustomerDataSource.localPrototype) {
+        _expiryRevision++;
+        await _flushExpired(completeLocalWrite: true);
+      }
       _notify();
       throw StateError(
         'This reservation has expired. Payment receipts can no longer be submitted for this booking.',
       );
     }
-    _records[original.id] = updated;
+    records[original.id] = updated;
   }
 
   Future<LocalBooking> selectReceipt(
@@ -468,7 +581,10 @@ class BookingStore extends ChangeNotifier {
   }) {
     final owner = _customerId;
     return _serial(() async {
-      await _load();
+      void checkCurrent() => _requireVisit(visitId, owner);
+      checkCurrent();
+      await _load(checkCurrent: checkCurrent);
+      checkCurrent();
       _expire(clock());
       await _flushExpired();
       _requirePaymentOpen(_paymentBooking(id, visitId, owner));
@@ -486,6 +602,7 @@ class BookingStore extends ChangeNotifier {
         if (current.receipt != null) {
           await receiptFiles.delete(current.receipt!);
         }
+        _requireVisit(visitId, owner);
         return updated;
       } finally {
         if (!saved && imported != null) await receiptFiles.delete(imported);
@@ -497,7 +614,10 @@ class BookingStore extends ChangeNotifier {
   Future<void> removeReceipt(String id, {required int visitId}) {
     final owner = _customerId;
     return _serial(() async {
-      await _load();
+      void checkCurrent() => _requireVisit(visitId, owner);
+      checkCurrent();
+      await _load(checkCurrent: checkCurrent);
+      checkCurrent();
       _expire(clock());
       await _flushExpired();
       final current = _paymentBooking(id, visitId, owner);
@@ -506,6 +626,7 @@ class BookingStore extends ChangeNotifier {
       final updated = current.withReceipt(null);
       await _persistReceiptMutation(current, updated);
       await receiptFiles.delete(current.receipt!);
+      _requireVisit(visitId, owner);
       _notify();
     });
   }
@@ -525,7 +646,10 @@ class BookingStore extends ChangeNotifier {
     final owner = _customerId;
     return _serial(() async {
       try {
-        await _load();
+        void checkCurrent() => _requireVisit(visitId, owner);
+        checkCurrent();
+        await _load(checkCurrent: checkCurrent);
+        checkCurrent();
         _expire(clock());
         await _flushExpired();
         var current = _paymentBooking(id, visitId, owner);
@@ -547,13 +671,10 @@ class BookingStore extends ChangeNotifier {
           current.receipt,
           submittedAt: clock(),
         );
-        if (_localReferences && current.isLocal && references != null) {
+        if (current.isLocal && references != null) {
           final payment = await _assignReference(
             ReferenceKind.payment,
-            LocalReferenceRegistry.bookingKey(
-              current.id,
-              current.draft.requestId,
-            ),
+            _bookingReferenceKey(current.id, current.draft.requestId),
             existingReference: current.paymentReferenceId,
           );
           _expire(clock());
@@ -563,6 +684,7 @@ class BookingStore extends ChangeNotifier {
           updated = updated.withReferences(payment: payment);
         }
         await _persistReceiptMutation(current, updated);
+        _requireVisit(visitId, owner);
         return updated;
       } finally {
         _notify();

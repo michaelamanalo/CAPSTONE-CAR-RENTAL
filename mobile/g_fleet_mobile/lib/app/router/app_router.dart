@@ -15,6 +15,7 @@ import '../../features/bookings/domain/booking_draft.dart';
 import '../../features/bookings/presentation/booking_review_screen.dart';
 import '../../features/bookings/presentation/booking_details_screen.dart';
 import '../../features/bookings/presentation/payment_instructions_screen.dart';
+import '../../features/bookings/presentation/booking_source_gate.dart';
 import '../../features/messages/presentation/chat_screen.dart';
 import '../../features/emergency/presentation/emergency_screen.dart';
 import '../../features/navigation/presentation/navigation_screen.dart';
@@ -45,7 +46,16 @@ abstract final class AppRouter {
                   ? ModalRoute.of(context)!.settings.arguments
                         as DemoCustomerSession
                   : null,
-              builder: entry.value,
+              builder:
+                  [
+                    vehicleDetails,
+                    bookingForm,
+                    bookingReview,
+                    bookingDetails,
+                    paymentInstructions,
+                  ].contains(entry.key)
+                  ? (context) => BookingSourceGate(child: entry.value(context))
+                  : entry.value,
             ),
   };
 

@@ -241,6 +241,7 @@ void main() {
       addTearDown(queued.dispose);
       queued.startVisit(customerId: 'customer-a');
       final first = queued.confirm(range(10, 12), visitId: queued.visitId);
+      final stale = expectLater(first, throwsStateError);
       await disk.writing.future;
       expect(
         queued.bookings,
@@ -251,9 +252,9 @@ void main() {
       final second = queued.confirm(range(11, 13), visitId: queued.visitId);
       final rejected = expectLater(second, throwsStateError);
       disk.release.complete();
-      final winner = await first;
+      await stale;
       await rejected;
-      expect(disk.saved.single.id, winner.id);
+      expect(disk.saved.single.id, 'MOCK-000001');
       expect(disk.saved.single.customerId, 'customer-a');
       expect(queued.bookings, isEmpty);
     },

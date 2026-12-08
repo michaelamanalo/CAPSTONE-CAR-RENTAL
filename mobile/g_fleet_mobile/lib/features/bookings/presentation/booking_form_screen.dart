@@ -6,6 +6,7 @@ import '../../vehicles/presentation/widgets/vehicle_summary.dart';
 import '../domain/booking_draft.dart';
 import '../domain/rental_pricing.dart';
 import 'rental_shop.dart';
+import 'booking_source_gate.dart';
 import 'widgets/booking_page.dart';
 import 'widgets/booking_summary.dart';
 
@@ -110,44 +111,51 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => BookingPage(
-    title: 'Booking form',
-    isDemo: widget.isDemo,
-    children: [
-      VehicleSummary(vehicle: widget.vehicle),
-      const Text(rentalShopArrangement),
-      const Text(
-        'Local reservation hold only. Your selected rental schedule is checked when you submit.',
-      ),
-      const Text(
-        'Temporary billing: each started 24-hour period uses the sample daily rate. No extra fees.',
-      ),
-      for (final pickup in [true, false]) ...[
-        OutlinedButton.icon(
-          key: ValueKey(pickup ? 'pickup-date' : 'return-date'),
-          onPressed: () => _pickDate(pickup),
-          icon: const Icon(Icons.calendar_today),
-          label: Text(
-            '${pickup ? 'Pickup' : 'Return'} date: ${(pickup ? _pickupDate : _returnDate) == null ? 'Choose date' : MaterialLocalizations.of(context).formatMediumDate((pickup ? _pickupDate : _returnDate)!)}',
-          ),
-        ),
-        OutlinedButton.icon(
-          key: ValueKey(pickup ? 'pickup-time' : 'return-time'),
-          onPressed: () => _pickTime(pickup),
-          icon: const Icon(Icons.schedule),
-          label: Text(
-            '${pickup ? 'Pickup' : 'Return'} time: ${(pickup ? _pickupTime : _returnTime)?.format(context) ?? 'Choose time'}',
-          ),
-        ),
-      ],
-      if (_pickup != null && _returnAt != null && _returnAt!.isAfter(_pickup!))
-        BookingSummary(draft: _draft()),
-      if (_error != null)
-        Text(
-          _error!,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      FilledButton(onPressed: _review, child: const Text('Continue to Review')),
-    ],
-  );
+  Widget build(BuildContext context) => localBookingUnavailable(context)
+      ? const BackendBookingUnavailablePage()
+      : BookingPage(
+          title: 'Booking form',
+          isDemo: widget.isDemo,
+          children: [
+            VehicleSummary(vehicle: widget.vehicle),
+            const Text(rentalShopArrangement),
+            const Text(
+              'Local reservation hold only. Your selected rental schedule is checked when you submit.',
+            ),
+            const Text(
+              'Temporary billing: each started 24-hour period uses the sample daily rate. No extra fees.',
+            ),
+            for (final pickup in [true, false]) ...[
+              OutlinedButton.icon(
+                key: ValueKey(pickup ? 'pickup-date' : 'return-date'),
+                onPressed: () => _pickDate(pickup),
+                icon: const Icon(Icons.calendar_today),
+                label: Text(
+                  '${pickup ? 'Pickup' : 'Return'} date: ${(pickup ? _pickupDate : _returnDate) == null ? 'Choose date' : MaterialLocalizations.of(context).formatMediumDate((pickup ? _pickupDate : _returnDate)!)}',
+                ),
+              ),
+              OutlinedButton.icon(
+                key: ValueKey(pickup ? 'pickup-time' : 'return-time'),
+                onPressed: () => _pickTime(pickup),
+                icon: const Icon(Icons.schedule),
+                label: Text(
+                  '${pickup ? 'Pickup' : 'Return'} time: ${(pickup ? _pickupTime : _returnTime)?.format(context) ?? 'Choose time'}',
+                ),
+              ),
+            ],
+            if (_pickup != null &&
+                _returnAt != null &&
+                _returnAt!.isAfter(_pickup!))
+              BookingSummary(draft: _draft()),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            FilledButton(
+              onPressed: _review,
+              child: const Text('Continue to Review'),
+            ),
+          ],
+        );
 }

@@ -7,6 +7,7 @@ import '../../../core/references/reference_label.dart';
 import '../data/booking_store.dart';
 import '../domain/rental_schedule.dart';
 import 'booking_scope.dart';
+import 'booking_source_gate.dart';
 import 'widgets/booking_page.dart';
 import 'rental_shop.dart';
 import 'widgets/booking_summary.dart';
@@ -129,6 +130,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (localBookingUnavailable(context)) {
+      return const BackendBookingUnavailablePage();
+    }
     // Always resolve current data by ID, including after a store reset.
     final booking = _store!.findById(widget.bookingId);
     if (booking == null) {

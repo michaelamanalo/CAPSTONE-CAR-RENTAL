@@ -4,6 +4,7 @@ import '../data/booking_store.dart';
 import '../domain/booking_draft.dart';
 import '../domain/local_booking.dart';
 import 'booking_scope.dart';
+import 'booking_source_gate.dart';
 import 'widgets/booking_page.dart';
 import 'widgets/booking_summary.dart';
 import 'rental_shop.dart';
@@ -75,6 +76,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (localBookingUnavailable(context)) {
+      return const BackendBookingUnavailablePage();
+    }
     if (_booking != null) {
       return PaymentInstructionsScreen(
         bookingId: _booking!.id,

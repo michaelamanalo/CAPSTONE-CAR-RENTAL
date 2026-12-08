@@ -138,7 +138,7 @@ void main() {
       expect(find.textContaining('history is not configured'), findsOneWidget);
       auth.emit(const CustomerIdentity('owner-b', isBackend: true));
       await tester.pumpAndSettle();
-      expect(find.text('Find your next ride'), findsOneWidget);
+      expect(find.text('Vehicle service unavailable'), findsOneWidget);
       expect(find.textContaining('owner-a'), findsNothing);
       await pumpMapWidget(tester, const SizedBox());
     },

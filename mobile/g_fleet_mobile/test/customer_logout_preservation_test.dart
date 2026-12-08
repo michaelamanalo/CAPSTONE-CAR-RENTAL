@@ -176,7 +176,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       repo = LogoutAuth(identity: backendOwner);
       await mount();
-      expect(find.text('Find your next ride'), findsOneWidget);
+      expect(find.text('Vehicle service unavailable'), findsOneWidget);
       final auth = CustomerAuthScope.maybeOf(
         tester.element(find.byType(Scaffold).first),
       )!;

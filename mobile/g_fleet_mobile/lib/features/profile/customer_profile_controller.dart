@@ -65,6 +65,7 @@ final class CustomerProfileController extends ChangeNotifier {
       return;
     }
     final epoch = ++_epoch;
+    demoSession = null;
     owner = next;
     profile = null;
     error = null;

@@ -29,7 +29,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Find your next ride'), findsOneWidget);
+      expect(find.text('Vehicle service unavailable'), findsOneWidget);
       expect(find.text('Create your customer profile'), findsNothing);
       expect(reads, 1);
       await tester.pumpWidget(const SizedBox());
@@ -56,7 +56,7 @@ void main() {
       expect(find.text('Find your next ride'), findsNothing);
       await completeRegistration(tester);
       expect(creates, 1);
-      expect(find.text('Find your next ride'), findsOneWidget);
+      expect(find.text('Vehicle service unavailable'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

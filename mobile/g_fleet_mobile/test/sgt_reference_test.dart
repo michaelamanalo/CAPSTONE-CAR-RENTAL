@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:g_fleet_mobile/core/data/customer_data_source.dart';
 
 import 'dart:async';
 
@@ -97,10 +98,17 @@ void main() {
       clock: () => DateTime(2039),
     );
     addTearDown(store.dispose);
-    store.startVisit(customerId: 'owner', localReferences: false);
+    store.startVisit(
+      customerId: 'owner',
+      sourceMode: CustomerDataSource.backend,
+    );
     await store.refresh();
-    expect(store.bookings.single.referenceId, isNull);
-    store.startVisit(customerId: 'owner');
+    expect(store.bookings, isEmpty);
+    expect((await persistence.read()).single.referenceId, isNull);
+    store.startVisit(
+      customerId: 'owner',
+      sourceMode: CustomerDataSource.localPrototype,
+    );
     await store.refresh();
     expect(store.bookings.single.referenceId, 'SGT-Booking-00005');
     expect((await persistence.read()).single.referenceId, 'SGT-Booking-00005');
