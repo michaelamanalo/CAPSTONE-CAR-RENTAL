@@ -14,6 +14,7 @@ final class CustomerAuthController extends ChangeNotifier {
   bool _disposed = false;
   bool _initialized = false;
   bool _identityMayExist = false;
+  bool _customerLogoutPending = false;
   Future<void>? _pending;
   StreamSubscription<CustomerIdentity?>? _subscription;
 
@@ -24,6 +25,37 @@ final class CustomerAuthController extends ChangeNotifier {
 
   Future<void> start() =>
       _pending ??= _run().whenComplete(() => _pending = null);
+
+  /// Customer UI may end sessions only in debug. Internal invalidation and
+  /// provider sign-out remain separate from this build-mode restriction.
+  bool get canCustomerSignOut =>
+      kDebugMode &&
+      !_disposed &&
+      (verifiedUserId != null ||
+          identity?.isBackend == false ||
+          (identity == null &&
+              repository is UnconfiguredAuthRepository &&
+              status == CustomerAuthStatus.configurationUnavailable));
+
+  Future<bool> signOutFromCustomer({required int expectedIdentityEpoch}) async {
+    if (!canCustomerSignOut ||
+        _customerLogoutPending ||
+        identityEpoch != expectedIdentityEpoch) {
+      return false;
+    }
+    _customerLogoutPending = true;
+    try {
+      if (identity == null) {
+        // Local preview has no provider session. Invalidate presentation only;
+        // persisted local profile/bookings/receipts/reference history is retained.
+        _accept(null);
+        return true;
+      }
+      return await signOut();
+    } finally {
+      _customerLogoutPending = false;
+    }
+  }
 
   Future<bool> signOut() async {
     if (identity == null) return true;

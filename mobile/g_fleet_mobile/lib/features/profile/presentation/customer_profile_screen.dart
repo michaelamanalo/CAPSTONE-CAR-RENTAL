@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/references/reference_label.dart';
 import '../../../core/references/local_fixture_references.dart';
+import 'debug_customer_logout_button.dart';
 import '../customer_profile_controller.dart';
 import '../../../core/development/development_seed_controller.dart';
 import '../../../core/development/development_tools.dart';
@@ -161,24 +162,8 @@ class CustomerProfileScreen extends StatelessWidget {
                   onPressed: onExitDemo,
                   child: const Text('Exit Demo'),
                 ),
-              if (verifiedId != null || (kDebugMode && customer == null))
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final auth = CustomerAuthScope.maybeOf(context);
-                    if (auth == null) return;
-                    if (await auth.signOut() && context.mounted) {
-                      Navigator.of(context).popUntil((route) => route.isFirst);
-                    } else if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Could not log out. Please try again.'),
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Log out'),
-                ),
+              if (kDebugMode && customer == null)
+                const DebugCustomerLogoutButton(),
               if (kDebugMode &&
                   development != null &&
                   CustomerAuthScope.maybeOf(context)?.identity?.isBackend !=
