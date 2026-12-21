@@ -15,6 +15,22 @@ test('polygon containment uses GeoJSON longitude/latitude order', () => {
   assert.equal(contains(square, point(1.5, .5)), false);
 });
 
+test('MultiPolygon containment preserves disconnected areas and holes and covers polygon boundaries', () => {
+  const separated = {
+    id: 'multi-fence', name: 'Province', type: 'MultiPolygon', kind: 'permitted', coordinates: [
+      [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], [[.2, .2], [.4, .2], [.4, .4], [.2, .4], [.2, .2]]],
+      [[[2, 0], [3, 0], [3, 1], [2, 1], [2, 0]]],
+    ],
+  };
+  assert.equal(contains(separated, point(.6, .6)), true);
+  assert.equal(contains(separated, point(.3, .3)), false);
+  assert.equal(contains(separated, point(.3, .2)), true);
+  assert.equal(contains(separated, point(.5, 2)), true);
+  assert.equal(contains(separated, point(.5, 1)), true);
+  assert.equal(contains(separated, point(1.5, 1.5)), false);
+  assert.equal(validateGeofence(separated).valid, true);
+});
+
 test('validates polygon geometry and rejects open rings and self-crossing shapes', () => {
   assert.deepEqual(validateGeofence(square), { valid: true });
   assert.equal(validateGeofence({ ...square, coordinates: [[[0, 0], [1, 0], [0, 1]]] }).valid, false);

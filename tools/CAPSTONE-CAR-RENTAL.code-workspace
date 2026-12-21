@@ -1,0 +1,14 @@
+{
+	"folders": [
+		{
+			"path": ".."
+		},
+		{
+			"path": "../../gfleet_phase3_map_patch/src"
+		},
+		{
+			"path": "../../gfleet_phase3_map_patch/tools"
+		}
+	],
+	"settings": {}
+}

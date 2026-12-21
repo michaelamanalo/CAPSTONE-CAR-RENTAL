@@ -7,8 +7,8 @@ function jwtRole(token) {
   catch { return null; }
 }
 
-// Construct only inside a trusted ingestion worker. This module is not wired
-// to an HTTP route and must never be bundled into the browser application.
+// Staging-only server transport for trusted geofence ingestion and boundary
+// candidate registration. Never bundle this module into the browser app.
 function createServiceRolePersistence({ env = process.env, fetchImpl = fetch } = {}) {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
   const token = String(env.GFLEET_STAGING_SERVICE_ROLE_JWT || '');
@@ -32,10 +32,30 @@ function createServiceRolePersistence({ env = process.env, fetchImpl = fetch } =
   const persistObservation = async observation => {
     return callWorkerRpc('gfleet_geofence_process_observation', { p_observation: observation });
   };
+  persistObservation.registerBookingBoundaryCandidate = async (candidate, createdBy) => {
+    const result = await callWorkerRpc('gfleet_booking_boundary_candidate_register', {
+      p_candidate: candidate,
+      p_created_by: createdBy,
+    });
+    if (typeof result?.candidate_id !== 'string') throw new Error('Boundary candidate registration failed.');
+    return result.candidate_id;
+  };
   persistObservation.loadActiveIncidents = async () => {
     const result = await callWorkerRpc('gfleet_geofence_worker_active_incidents', {});
     if (!Array.isArray(result.incidents)) throw new Error('Persisted geofence incident recovery failed.');
     return result.incidents;
+  };
+  persistObservation.loadActiveBookingGeofenceAssignments = async () => {
+    const result = await callWorkerRpc('gfleet_booking_geofence_worker_active_assignments', {});
+    if (!Array.isArray(result.assignments)) throw new Error('Active booking geofence assignment recovery failed.');
+    return result.assignments;
+  };
+  persistObservation.recordBookingGeofenceEvent = async (assignmentId, event) => {
+    return callWorkerRpc('gfleet_booking_geofence_record_event', { p_assignment_id: assignmentId, p_event: event });
+  };
+  persistObservation.heartbeatBookingGeofenceWorker = async sourceReady => {
+    if (typeof sourceReady !== 'boolean') throw new Error('GPS source readiness must be explicit.');
+    return callWorkerRpc('gfleet_booking_geofence_worker_heartbeat', { p_source_ready: sourceReady });
   };
   return persistObservation;
 }

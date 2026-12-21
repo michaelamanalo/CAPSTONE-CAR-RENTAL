@@ -19,7 +19,7 @@ The database owns status transitions, actual pickup and return timestamps, final
 
 ## Staff routes
 
-These routes call RPCs proposed in [`BOOKING_MANAGEMENT_STAFF_RPC_PROPOSAL.sql`](BOOKING_MANAGEMENT_STAFF_RPC_PROPOSAL.sql). They return a safe unavailable response until that proposal is reviewed and installed.
+These routes call RPCs defined in the review proposal at [`20261206000100_staff_booking_management_REVIEW_ONLY.sql`](migration-preparation/20261206000100_staff_booking_management_REVIEW_ONLY.sql). The current project handoff reports these RPCs installed in operational staging, but this checkout has not independently verified the live catalog or migration ledger. Treat the SQL as a compatibility reference, not an instruction to replay it. The API continues to return a safe unavailable response when the deployed status RPC reports the staff RPC set is incomplete.
 
 | Method and route | Purpose |
 | --- | --- |

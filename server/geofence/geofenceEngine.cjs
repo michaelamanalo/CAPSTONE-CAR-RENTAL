@@ -10,9 +10,18 @@ function pointInRing(point, ring) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i]; const [xj, yj] = ring[j];
+    const cross = (x - xi) * (yj - yi) - (y - yi) * (xj - xi);
+    if (Math.abs(cross) <= 1e-12 && x >= Math.min(xi, xj) - 1e-12 && x <= Math.max(xi, xj) + 1e-12
+      && y >= Math.min(yi, yj) - 1e-12 && y <= Math.max(yi, yj) + 1e-12) return 'boundary';
     if (((yi > y) !== (yj > y)) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || Number.EPSILON) + xi) inside = !inside;
   }
-  return inside;
+  return inside ? 'inside' : 'outside';
+}
+
+function polygonList(geofence) {
+  if (geofence.type === 'MultiPolygon') return geofence.coordinates;
+  if (geofence.type === 'Polygon' || geofence.type === 'polygon') return [geofence.coordinates];
+  return null;
 }
 
 function distanceMeters(a, b) {
@@ -41,7 +50,8 @@ function distanceToSegmentMeters(point, start, end) {
 
 function boundaryDistanceMeters(geofence, point) {
   if (geofence.type === 'circle') return Math.abs(distanceMeters(point, geofence.center) - geofence.radiusMeters);
-  return Math.min(...geofence.coordinates.flatMap(ring => ring.slice(0, -1).map((position, index) => distanceToSegmentMeters(point, position, ring[index + 1]))));
+  const polygons = polygonList(geofence) || [];
+  return Math.min(...polygons.flatMap(rings => rings.flatMap(ring => ring.slice(0, -1).map((position, index) => distanceToSegmentMeters(point, position, ring[index + 1])))));
 }
 
 function validateGeofence(geofence) {
@@ -52,13 +62,10 @@ function validateGeofence(geofence) {
     if (!validPoint(center) || !Number.isFinite(geofence.radiusMeters) || geofence.radiusMeters <= 0 || geofence.radiusMeters > 200_000) return { valid: false, error: 'Circle needs a valid center and a radius from 1 to 200,000 meters.' };
     return { valid: true };
   }
-  if (geofence.type !== 'polygon' || !Array.isArray(geofence.coordinates) || geofence.coordinates.length !== 1) return { valid: false, error: 'Polygon must have one valid outer ring.' };
-  const ring = geofence.coordinates[0];
-  if (!Array.isArray(ring) || ring.length < 4 || ring.length > 200 || !ring.every(pair => Array.isArray(pair) && pair.length === 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1]) && Math.abs(pair[0]) <= 180 && Math.abs(pair[1]) <= 90)) return { valid: false, error: 'Polygon needs at least three valid vertices and no more than 199.' };
-  if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) return { valid: false, error: 'Close the polygon by completing it at the first vertex.' };
-  if (ring.slice(0, -1).some((position, index, points) => position[0] === points[(index + 1) % points.length][0] && position[1] === points[(index + 1) % points.length][1])) return { valid: false, error: 'Polygon edges must have distinct endpoints.' };
-  const area = Math.abs(ring.slice(0, -1).reduce((sum, [x, y], index, points) => { const [nextX, nextY] = points[(index + 1) % points.length]; return sum + x * nextY - nextX * y; }, 0));
-  if (area < 1e-10) return { valid: false, error: 'Polygon area must be greater than zero.' };
+  const polygons = polygonList(geofence);
+  if (!polygons?.length || polygons.some(rings => !Array.isArray(rings) || !rings.length)) return { valid: false, error: 'Polygon must have at least one valid outer ring.' };
+  const totalPositions = polygons.reduce((total, rings) => total + rings.reduce((sum, ring) => sum + (Array.isArray(ring) ? ring.length : 0), 0), 0);
+  if (totalPositions > 100_000) return { valid: false, error: 'Polygon geometry exceeds the supported coordinate limit.' };
   const orientation = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const onSegment = (a, b, point) => point[0] >= Math.min(a[0], b[0]) - 1e-12 && point[0] <= Math.max(a[0], b[0]) + 1e-12
     && point[1] >= Math.min(a[1], b[1]) - 1e-12 && point[1] <= Math.max(a[1], b[1]) + 1e-12;
@@ -71,9 +78,19 @@ function validateGeofence(geofence) {
       || (Math.abs(cdA) <= 1e-12 && onSegment(c, d, a))
       || (Math.abs(cdB) <= 1e-12 && onSegment(c, d, b));
   };
-  for (let a = 0; a < ring.length - 1; a += 1) for (let b = a + 1; b < ring.length - 1; b += 1) {
-    if (Math.abs(a - b) <= 1 || (a === 0 && b === ring.length - 2)) continue;
-    if (segmentsIntersect(ring[a], ring[a + 1], ring[b], ring[b + 1])) return { valid: false, error: 'Polygon edges cannot cross each other.' };
+  for (const rings of polygons) for (const ring of rings) {
+    if (!Array.isArray(ring) || ring.length < 4 || ring.length > 20_000 || !ring.every(pair => Array.isArray(pair) && pair.length >= 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1]) && Math.abs(pair[0]) <= 180 && Math.abs(pair[1]) <= 90)) return { valid: false, error: 'Polygon rings need at least three valid vertices.' };
+    if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) return { valid: false, error: 'Close the polygon by completing it at the first vertex.' };
+    if (ring.slice(0, -1).some((position, index, points) => position[0] === points[(index + 1) % points.length][0] && position[1] === points[(index + 1) % points.length][1])) return { valid: false, error: 'Polygon edges must have distinct endpoints.' };
+    const area = Math.abs(ring.slice(0, -1).reduce((sum, [x, y], index, points) => { const [nextX, nextY] = points[(index + 1) % points.length]; return sum + x * nextY - nextX * y; }, 0));
+    if (area < 1e-10) return { valid: false, error: 'Polygon area must be greater than zero.' };
+    // Imported administrative boundaries can have thousands of vertices.
+    // Keep the exact self-crossing check for hand-drawn-sized shapes without
+    // letting a large provider polygon trigger quadratic validation work.
+    if (ring.length <= 1_000) for (let a = 0; a < ring.length - 1; a += 1) for (let b = a + 1; b < ring.length - 1; b += 1) {
+      if (Math.abs(a - b) <= 1 || (a === 0 && b === ring.length - 2)) continue;
+      if (segmentsIntersect(ring[a], ring[a + 1], ring[b], ring[b + 1])) return { valid: false, error: 'Polygon edges cannot cross each other.' };
+    }
   }
   return { valid: true };
 }
@@ -83,9 +100,14 @@ function contains(geofence, point) {
   const validation = validateGeofence(geofence);
   if (!validation.valid) throw new Error(validation.error);
   if (geofence.type === 'circle') return distanceMeters(point, geofence.center) <= geofence.radiusMeters;
-  if (geofence.type !== 'polygon' || !Array.isArray(geofence.coordinates?.[0])) throw new Error('Invalid geofence geometry.');
-  const [outer, ...holes] = geofence.coordinates;
-  return pointInRing(point, outer) && !holes.some(ring => pointInRing(point, ring));
+  const polygons = polygonList(geofence);
+  if (!polygons?.length) throw new Error('Invalid geofence geometry.');
+  return polygons.some(rings => {
+    const [outer, ...holes] = rings;
+    const outerResult = pointInRing(point, outer);
+    if (outerResult === 'outside') return false;
+    return holes.every(ring => pointInRing(point, ring) !== 'inside');
+  });
 }
 
 class GeofenceEngine {

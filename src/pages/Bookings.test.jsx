@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Bookings from './Bookings';
 import { getBookingEngineStatus, getBookings, getStaffBookings, getVehicles } from '../services/api';
@@ -7,10 +7,11 @@ import { getBookingEngineStatus, getBookings, getStaffBookings, getVehicles } fr
 jest.mock('../services/api', () => ({
   getBookingEngineStatus: jest.fn(), getBookings: jest.fn(), getStaffBookings: jest.fn(),
   getStaffBookingDetails: jest.fn(), searchBookingCustomers: jest.fn(), createBookingCustomer: jest.fn(), createStaffBooking: jest.fn(),
+  getBookingGeofenceAssignment: jest.fn(), searchBookingGeofenceBoundaries: jest.fn(), assignBookingGeofence: jest.fn(),
   getVehicleAvailability: jest.fn(), getVehicles: jest.fn(), approveBooking: jest.fn(), rejectBooking: jest.fn(),
   cancelBooking: jest.fn(), pickupBooking: jest.fn(), returnBooking: jest.fn(),
 }));
-jest.mock('react-leaflet', () => ({ MapContainer: ({ children }) => <div>{children}</div>, Marker: () => null, Polyline: () => null, TileLayer: () => null, useMap: () => ({ fitBounds: jest.fn() }) }));
+jest.mock('react-leaflet', () => ({ MapContainer: ({ children }) => <div>{children}</div>, Marker: () => null, Polyline: () => null, GeoJSON: () => null, TileLayer: () => null, useMap: () => ({ fitBounds: jest.fn() }) }));
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -19,6 +20,9 @@ beforeEach(() => {
   getBookings.mockResolvedValue({ success: true, data: [] });
   getVehicles.mockResolvedValue({ success: true, data: [] });
   require('../services/api').getStaffBookingDetails.mockResolvedValue({ success: false, error: { message: 'RPC pending review' } });
+  require('../services/api').getBookingGeofenceAssignment.mockResolvedValue({ success: true, data: null });
+  require('../services/api').searchBookingGeofenceBoundaries.mockResolvedValue({ success: true, data: { results: [], unavailable: true } });
+  require('../services/api').assignBookingGeofence.mockResolvedValue({ success: false, error: { message: 'RPC pending review' } });
   require('../services/api').approveBooking.mockResolvedValue({ success: true, data: {} });
   require('../services/api').searchBookingCustomers.mockResolvedValue({ success: true, data: [{ customer_id: 'customer-1', name: 'June Santos', phone_number: '09170000000' }] });
   require('../services/api').createStaffBooking.mockResolvedValue({ success: false, error: { message: 'Network error' } });
@@ -258,4 +262,47 @@ test('completed bookings expose no transition actions', async () => {
   expect(await screen.findByRole('dialog', { name: 'booking-1' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Record return' })).not.toBeInTheDocument();
+});
+
+test('confirmed booking has a Set Geofence action and pickup stays disabled until an assignment is ready', async () => {
+  getBookingEngineStatus.mockResolvedValue({ success: true, data: { node_enabled: true, database_enabled: true, staff_rpcs_ready: true, geofence_enabled: true } });
+  getStaffBookings.mockResolvedValue({ success: true, data: [{ booking_id: 'booking-1', customer_id: 'customer-1', vehicle_id: 'vehicle-1', booking_status: 'Approved', start_date: '2027-01-01T09:00:00', end_date: '2027-01-02T09:00:00', total_amount: 2000 }], meta: { total_count: 1 } });
+  await act(async () => { render(<Bookings />); });
+  await userEvent.click(await screen.findByRole('tab', { name: 'Confirmed Bookings' }));
+  const setGeofence = await screen.findByRole('button', { name: 'Set Geofence' });
+  await act(async () => { await userEvent.click(setGeofence); await Promise.resolve(); });
+  await screen.findByText(/Extended details unavailable/);
+  expect(await screen.findByText('Geofence Not Set')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Record pickup' })).toBeDisabled();
+  expect(require('../services/api').getBookingGeofenceAssignment).toHaveBeenCalledWith('booking-1');
+});
+
+test('an approved booking with a saved assignment can record pickup', async () => {
+  getBookingEngineStatus.mockResolvedValue({ success: true, data: { node_enabled: true, database_enabled: true, staff_rpcs_ready: true, geofence_enabled: true } });
+  getStaffBookings.mockResolvedValue({ success: true, data: [{ booking_id: 'booking-1', customer_id: 'customer-1', vehicle_id: 'vehicle-1', booking_status: 'Approved' }], meta: { total_count: 1 } });
+  require('../services/api').getBookingGeofenceAssignment.mockResolvedValue({ success: true, data: { assignment_status: 'ready', area_name: 'Bukidnon' } });
+  await act(async () => { render(<Bookings />); });
+  await userEvent.click(await screen.findByRole('tab', { name: 'Confirmed Bookings' }));
+  const view = await screen.findByRole('button', { name: 'View' });
+  await act(async () => { await userEvent.click(view); await Promise.resolve(); });
+  await screen.findByText(/Extended details unavailable/);
+  expect(await screen.findByText('Geofence Ready')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Record pickup' })).toBeEnabled();
+});
+
+test('approved booking pickup remains available when booking geofencing is disabled', async () => {
+  getBookingEngineStatus.mockResolvedValue({ success: true, data: { node_enabled: true, database_enabled: true, staff_rpcs_ready: true, geofence_enabled: false } });
+  getStaffBookings.mockResolvedValue({ success: true, data: [{ booking_id: 'booking-1', customer_id: 'customer-1', vehicle_id: 'vehicle-1', booking_status: 'Approved' }], meta: { total_count: 1 } });
+  require('../services/api').pickupBooking.mockResolvedValue({ success: true, data: {} });
+  const priorConfirm = window.confirm;
+  window.confirm = jest.fn(() => true);
+  try {
+    await act(async () => { render(<Bookings />); });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Confirmed Bookings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'View' }));
+    const pickup = await screen.findByRole('button', { name: 'Record pickup' });
+    expect(pickup).toBeEnabled();
+    await userEvent.click(pickup);
+    await waitFor(() => expect(require('../services/api').pickupBooking).toHaveBeenCalledWith('booking-1'));
+  } finally { window.confirm = priorConfirm; }
 });

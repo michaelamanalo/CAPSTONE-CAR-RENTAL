@@ -310,7 +310,7 @@ test('identity migration is additive, preserves primary IDs, and rejects duplica
 });
 
 test('RLS proposal uses linked identity, denies public table access, and scopes customer bookings', () => {
-  const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/202611090002_reviewed_rls_role_policies.sql'), 'utf8');
+  const migration = fs.readFileSync(path.join(__dirname, 'docs/migration-preparation/legacy-rls-proposals/202611090002_reviewed_rls_role_policies.sql'), 'utf8');
   assert.equal((migration.match(/ENABLE ROW LEVEL SECURITY;/g) || []).length, 14);
   assert.match(migration, /SECURITY DEFINER[\s\S]*?SET search_path = pg_catalog, public[\s\S]*?SET row_security = off/i);
   assert.match(migration, /FROM PUBLIC, anon, authenticated/i);
@@ -322,7 +322,7 @@ test('RLS proposal uses linked identity, denies public table access, and scopes 
 });
 
 test('core read RLS migration protects every Phase 1 table and grants no client writes', () => {
-  const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/202611090003_core_read_rls.sql'), 'utf8');
+  const migration = fs.readFileSync(path.join(__dirname, 'docs/migration-preparation/legacy-rls-proposals/202611090003_core_read_rls.sql'), 'utf8');
   for (const table of ['USERS', 'VEHICLE', 'BOOKINGS', 'TELEMETRY_LOGS', 'EMERGENCY_ALERTS']) {
     assert.match(migration, new RegExp(`ALTER TABLE public\\."${table}"[\\s\\S]*?ENABLE ROW LEVEL SECURITY`, 'i'));
   }

@@ -1,0 +1,163 @@
+-- Disposable staging clone only. Requires isolated fixture bookings and users.
+-- Run with psql variables documented in docs/GFLEET_BOOKING_GEOFENCE_COMPATIBILITY.md.
+-- Transitions commit independently to get realistic transaction_timestamp values.
+-- Destroy the disposable clone after the suite; never run on shared staging.
+\set ON_ERROR_STOP on
+
+CREATE TEMP TABLE gfleet_test_ids AS
+SELECT :'staff_auth_uid'::uuid AS staff_auth_uid,
+       :'staff_profile_id'::uuid AS staff_profile_id,
+       :'verified_candidate_id'::uuid AS verified_candidate_id,
+       :'admin_auth_uid'::uuid AS admin_auth_uid,
+       :'customer_auth_uid'::uuid AS customer_auth_uid,
+       :'disabled_pickup_booking_id'::uuid AS disabled_booking_id,
+       :'enabled_pickup_booking_id'::uuid AS enabled_booking_id,
+       :'cancel_booking_id'::uuid AS cancel_booking_id;
+
+DO $preconditions$
+DECLARE x record;
+BEGIN
+  SELECT * INTO STRICT x FROM gfleet_test_ids;
+  IF (SELECT enabled FROM private.gfleet_booking_geofence_settings WHERE singleton) IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'fixture must start with booking geofencing disabled';
+  END IF;
+  IF (SELECT count(*) FROM public."BOOKINGS" WHERE booking_id IN (x.disabled_booking_id,x.enabled_booking_id,x.cancel_booking_id)
+      AND booking_status::text='Approved') <> 3 THEN
+    RAISE EXCEPTION 'three distinct approved booking fixtures are required';
+  END IF;
+  IF (SELECT count(DISTINCT booking_id) FROM public."BOOKINGS" WHERE booking_id IN (x.disabled_booking_id,x.enabled_booking_id,x.cancel_booking_id)) <> 3 THEN
+    RAISE EXCEPTION 'booking fixtures must be distinct';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM private.gfleet_booking_boundary_candidates c
+      WHERE c.candidate_id=x.verified_candidate_id AND c.created_by=x.staff_profile_id AND c.expires_at>clock_timestamp()) THEN
+    RAISE EXCEPTION 'verified candidate fixture must come from this staff profile and remain unexpired';
+  END IF;
+  IF pg_catalog.has_function_privilege('authenticated','public.gfleet_booking_boundary_candidate_register(jsonb,uuid)','EXECUTE')
+     OR pg_catalog.has_function_privilege('anon','public.gfleet_booking_boundary_candidate_register(jsonb,uuid)','EXECUTE')
+     OR to_regprocedure('public.gfleet_booking_geofence_assign(uuid,jsonb)') IS NOT NULL THEN
+    RAISE EXCEPTION 'direct authenticated geometry submission is still callable';
+  END IF;
+END
+$preconditions$;
+
+-- Disabled pickup remains the existing authorized booking transition.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',(SELECT staff_auth_uid::text FROM gfleet_test_ids),false);
+SELECT public.gfleet_booking_pickup((SELECT disabled_booking_id FROM gfleet_test_ids));
+SELECT public.gfleet_booking_return((SELECT disabled_booking_id FROM gfleet_test_ids));
+
+-- Candidate ID comes from the validated server search path; client geometry never enters a booking RPC.
+-- Staff permissions: authenticated staff may assign the opaque candidate; direct geometry RPCs are denied above.
+SET ROLE service_role;
+SELECT public.gfleet_booking_geofence_worker_heartbeat(true);
+
+-- Explicit activation is admin-only and requires a fresh ready worker heartbeat.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',(SELECT admin_auth_uid::text FROM gfleet_test_ids),false);
+SELECT public.gfleet_booking_geofence_set_enabled(true);
+DO $monitoring$
+BEGIN
+  IF (public.gfleet_booking_geofence_status()->>'gps_monitoring_operational')::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'fresh worker heartbeat was not reported operational';
+  END IF;
+END
+$monitoring$;
+
+-- Assignment history is kept; enabled pickup is now gated on the ready booking boundary.
+SELECT set_config('request.jwt.claim.sub',(SELECT staff_auth_uid::text FROM gfleet_test_ids),false);
+DO $enabled_pickup_gate$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.gfleet_booking_pickup((SELECT enabled_booking_id FROM gfleet_test_ids));
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM <> 'GFLEET_GEOFENCE_ASSIGNMENT_MISSING' THEN RAISE; END IF;
+    rejected := true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'enabled pickup succeeded without a booking-specific ready boundary'; END IF;
+END
+$enabled_pickup_gate$;
+SELECT public.gfleet_booking_geofence_assign((SELECT enabled_booking_id FROM gfleet_test_ids), (SELECT verified_candidate_id FROM gfleet_test_ids));
+SELECT (public.gfleet_booking_geofence_get((SELECT enabled_booking_id FROM gfleet_test_ids))->'assignment'->>'assignment_id') AS assignment_id \gset
+CREATE TEMP TABLE gfleet_test_enabled_assignment AS SELECT :'assignment_id'::uuid AS assignment_id;
+DO $staff_permissions$
+DECLARE rejected boolean := false;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub',(SELECT customer_auth_uid::text FROM gfleet_test_ids),false);
+  BEGIN
+    PERFORM public.gfleet_booking_geofence_get((SELECT enabled_booking_id FROM gfleet_test_ids));
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN rejected := true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'customer unexpectedly read a staff geofence assignment'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',(SELECT staff_auth_uid::text FROM gfleet_test_ids),false);
+END
+$staff_permissions$;
+SELECT public.gfleet_booking_pickup((SELECT enabled_booking_id FROM gfleet_test_ids));
+SELECT clock_timestamp() AS delayed_event_time \gset
+SELECT pg_sleep(1.1);
+SELECT public.gfleet_booking_return((SELECT enabled_booking_id FROM gfleet_test_ids));
+
+-- Delayed telemetry whose event time falls inside the saved monitoring window is accepted after return.
+SET ROLE service_role;
+SELECT public.gfleet_booking_geofence_record_event(:'assignment_id'::uuid,
+  jsonb_build_object('event_type','entry','latitude',7.5,'longitude',124.5,
+    'occurred_at',:'delayed_event_time'::timestamptz,'idempotency_key','integration-event-0001'));
+DO $event_checks$
+DECLARE aid uuid;
+BEGIN
+  SELECT assignment_id INTO STRICT aid FROM gfleet_test_enabled_assignment;
+  IF (SELECT count(*) FROM public."BOOKING_GEOFENCE_EVENTS" WHERE assignment_id=aid AND vehicle_id=(SELECT vehicle_id FROM public."BOOKING_GEOFENCE_ASSIGNMENTS" WHERE assignment_id=aid)) <> 1 THEN
+    RAISE EXCEPTION 'booking event missing or vehicle identity mismatched';
+  END IF;
+END
+$event_checks$;
+DO $late_event$
+DECLARE aid uuid; late_at timestamptz; rejected boolean := false;
+BEGIN
+  SELECT assignment_id INTO STRICT aid FROM gfleet_test_enabled_assignment;
+  SELECT deactivated_at + interval '1 second' INTO STRICT late_at FROM public."BOOKING_GEOFENCE_ASSIGNMENTS" WHERE assignment_id=aid;
+  BEGIN
+    PERFORM public.gfleet_booking_geofence_record_event(aid,
+      jsonb_build_object('event_type','exit','latitude',7.5,'longitude',124.5,
+        'occurred_at',late_at,'idempotency_key','integration-event-too-late'));
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM <> 'GFLEET_GEOFENCE_EVENT_OUTSIDE_MONITORING_WINDOW' THEN RAISE; END IF;
+    rejected := true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'event after the assignment monitoring window was accepted'; END IF;
+END
+$late_event$;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',(SELECT staff_auth_uid::text FROM gfleet_test_ids),false);
+SELECT public.gfleet_booking_geofence_assign((SELECT cancel_booking_id FROM gfleet_test_ids), (SELECT verified_candidate_id FROM gfleet_test_ids));
+SELECT (public.gfleet_booking_geofence_get((SELECT cancel_booking_id FROM gfleet_test_ids))->'assignment'->>'assignment_id') AS cancel_assignment_id \gset
+CREATE TEMP TABLE gfleet_test_cancel_assignment AS SELECT :'cancel_assignment_id'::uuid AS assignment_id;
+SELECT public.gfleet_booking_cancel((SELECT cancel_booking_id FROM gfleet_test_ids));
+DO $cancel_checks$
+DECLARE aid uuid;
+BEGIN
+  SELECT assignment_id INTO STRICT aid FROM gfleet_test_cancel_assignment;
+  IF (SELECT assignment_status FROM public."BOOKING_GEOFENCE_ASSIGNMENTS" WHERE assignment_id=aid) <> 'cancelled'
+     OR (SELECT assigned_by FROM public."BOOKING_GEOFENCE_ASSIGNMENTS" WHERE assignment_id=aid) IS NULL
+     OR (SELECT cancelled_by FROM public."BOOKING_GEOFENCE_ASSIGNMENTS" WHERE assignment_id=aid) IS NULL
+     OR (SELECT cancelled_at FROM public."BOOKING_GEOFENCE_ASSIGNMENTS" WHERE assignment_id=aid) IS NULL THEN
+    RAISE EXCEPTION 'cancellation did not retain boundary and staff attribution or close assignment';
+  END IF;
+END
+$cancel_checks$;
+
+-- Worker loss is reported separately and does not rewrite the feature flag.
+SET ROLE service_role;
+SELECT public.gfleet_booking_geofence_worker_heartbeat(false);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',(SELECT admin_auth_uid::text FROM gfleet_test_ids),false);
+DO $worker_loss$
+BEGIN
+  IF (public.gfleet_booking_geofence_status()->>'enabled')::boolean IS DISTINCT FROM true
+     OR (public.gfleet_booking_geofence_status()->>'gps_monitoring_operational')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'worker outage was conflated with geofence feature enablement';
+  END IF;
+END
+$worker_loss$;
+

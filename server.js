@@ -12,6 +12,8 @@ const ALERT_RESPONSE_FIELDS = new Set(ALERT_FIELDS.split(','));
 const TELEMETRY_RESPONSE_FIELDS = new Set(['vehicle_id', 'latitude', 'longitude', 'speed', 'timestamp']);
 const { GeofenceSimulator } = require('./server/geofence/simulator.cjs');
 const { validateGeofence } = require('./server/geofence/geofenceEngine.cjs');
+const { createAdministrativeBoundaryAdapter } = require('./server/geofence/administrativeBoundary.cjs');
+const { createServiceRolePersistence } = require('./server/geofence/serviceRoleTransport.cjs');
 
 function decodeJwtRole(value) {
   const parts = String(value || '').split('.');
@@ -81,6 +83,9 @@ const GEOFENCE_RPC_ERRORS = new Map([
   ['GFLEET_INVALID_STATUS', [400, 'INVALID_STATUS', 'The incident status filter is invalid.']],
   ['GFLEET_INVALID_TRANSITION', [409, 'INVALID_TRANSITION', 'The incident cannot be changed from its current state.']],
   ['GFLEET_GEOFENCE_INCIDENT_NOT_FOUND', [404, 'INCIDENT_NOT_FOUND', 'The geofence incident was not found.']],
+  ['GFLEET_BOOKING_NOT_FOUND', [404, 'BOOKING_NOT_FOUND', 'The booking was not found.']],
+  ['GFLEET_GEOFENCE_ASSIGNMENT_MISSING', [409, 'GEOFENCE_REQUIRED', 'Set a booking geofence before recording pickup.']],
+  ['GFLEET_GEOFENCE_ASSIGNMENT_LOCKED', [409, 'GEOFENCE_LOCKED', 'This booking geofence cannot be changed after pickup.']],
 ]);
 const GEOFENCE_UUID = BOOKING_UUID;
 
@@ -97,6 +102,8 @@ const BOOKING_RPC_ERRORS = new Map([
   ['GFLEET_INVALID_BOOKING_INPUT', [400, 'INVALID_BODY', 'The booking request is invalid.']],
   ['GFLEET_INVALID_REASON', [400, 'INVALID_REASON', 'A valid reason is required.']],
   ['GFLEET_CUSTOMER_EXISTS', [409, 'CUSTOMER_EXISTS', 'An active customer profile already uses this contact number. Search for and select that customer.']],
+  ['GFLEET_GEOFENCE_ASSIGNMENT_MISSING', [409, 'GEOFENCE_REQUIRED', 'Set a booking geofence before recording pickup.']],
+  ['GFLEET_GEOFENCE_ASSIGNMENT_LOCKED', [409, 'GEOFENCE_LOCKED', 'This booking geofence cannot be changed after pickup.']],
 ]);
 
 class ApiError extends Error {
@@ -231,6 +238,19 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
   const bookingEngineEnabled = String(env.BOOKING_ENGINE_ENABLED || '').toLowerCase() === 'true';
   const geofenceApiEnabled = String(env.GFLEET_GEOFENCE_API_ENABLED || '').toLowerCase() === 'true'
     && String(env.GFLEET_ENV || '').toLowerCase() === 'staging';
+  const boundarySearchUrl = String(env.GFLEET_BOUNDARY_SEARCH_URL || '').trim();
+  const boundarySearchUserAgent = String(env.GFLEET_BOUNDARY_USER_AGENT || '').trim();
+  let boundaryEndpointValid = false;
+  try { boundaryEndpointValid = new URL(boundarySearchUrl).protocol === 'https:'; } catch { /* missing provider remains disabled */ }
+  const boundarySearchEnabled = String(env.GFLEET_BOUNDARY_SEARCH_ENABLED || '').toLowerCase() === 'true'
+    && boundaryEndpointValid && boundarySearchUserAgent.length >= 10;
+  const boundaryAdapter = createAdministrativeBoundaryAdapter({
+    fetchImpl,
+    endpoint: boundarySearchUrl,
+    userAgent: boundarySearchUserAgent,
+  });
+  let boundaryCandidateRegistry = null;
+  try { boundaryCandidateRegistry = createServiceRolePersistence({ env, fetchImpl }); } catch { /* assignment fails closed without a staging service credential */ }
   const geofenceSimulatorEnabled = String(env.GFLEET_GEOFENCE_SIMULATION_ENABLED || '').toLowerCase() === 'true'
     && ['development', 'staging'].includes(String(env.GFLEET_ENV || '').toLowerCase())
     && String(env.NODE_ENV || '').toLowerCase() !== 'production';
@@ -325,7 +345,7 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
     return payload;
   }
 
-  async function readJsonBody(request, { allowEmpty = false } = {}) {
+  async function readJsonBody(request, { allowEmpty = false, maxBytes = 8192 } = {}) {
     const contentType = String(request.headers['content-type'] || '').toLowerCase();
     if (!allowEmpty && !contentType.startsWith('application/json')) {
       throw new ApiError(400, 'INVALID_BODY', 'A JSON request body is required.');
@@ -334,7 +354,7 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
     let size = 0;
     for await (const chunk of request) {
       size += chunk.length;
-      if (size > 8192) throw new ApiError(413, 'BODY_TOO_LARGE', 'The request body is too large.');
+      if (size > maxBytes) throw new ApiError(413, 'BODY_TOO_LARGE', 'The request body is too large.');
       chunks.push(chunk);
     }
     if (size === 0 && allowEmpty) return {};
@@ -412,6 +432,7 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
     const url = new URL(request.url, 'http://localhost');
     const actionMatch = /^\/api\/bookings\/([0-9a-f-]+)\/(approve|reject|cancel|pickup|return)$/.exec(url.pathname);
     const bookingRouteHistoryMatch = /^\/api\/bookings\/([0-9a-f-]+)\/route-history$/.exec(url.pathname);
+    const bookingGeofenceAssignmentMatch = /^\/api\/bookings\/([0-9a-f-]+)\/geofence-assignment$/.exec(url.pathname);
     const staffBookingDetailMatch = /^\/api\/staff\/bookings\/([0-9a-f-]+)$/.exec(url.pathname);
     const geofenceIdMatch = /^\/api\/geofences\/([0-9a-f-]+)$/.exec(url.pathname);
     const geofenceArchiveMatch = /^\/api\/geofences\/([0-9a-f-]+)\/archive$/.exec(url.pathname);
@@ -427,7 +448,8 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
     const isStaffCustomerCreation = url.pathname === '/api/staff/customers' && request.method === 'POST';
     const isBookingMutation = (url.pathname === '/api/bookings' && request.method === 'POST')
       || (url.pathname === '/api/staff/bookings' && request.method === 'POST')
-      || (Boolean(actionMatch) && request.method === 'POST');
+      || (Boolean(actionMatch) && request.method === 'POST')
+      || (Boolean(bookingGeofenceAssignmentMatch) && request.method === 'POST');
     const isBookingAvailability = Boolean(availabilityMatch) && request.method === 'GET';
     if (request.method !== 'GET' && !isBookingMutation && !isStaffCustomerCreation && !isGeofenceAction && !isGeofenceIncidentAck && !(isGeofenceSimulator && isGeofenceSimulatorMethod)) {
       const result = failure(new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
@@ -470,6 +492,50 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
         throw new ApiError(404, 'NOT_FOUND', 'Not found.');
       }
       const identity = await authenticate(request);
+      if (url.pathname === '/api/geofence-boundaries/search' && request.method === 'GET') {
+        requireStaff(identity);
+        if (!boundarySearchEnabled) throw new ApiError(503, 'BOUNDARY_SEARCH_DISABLED', 'Administrative boundary search is not enabled.');
+        if ([...url.searchParams.keys()].some(key => key !== 'q')) throw new ApiError(400, 'INVALID_QUERY', 'Boundary search accepts one q parameter.');
+        let result;
+        try { result = await boundaryAdapter.search(url.searchParams.get('q') || ''); }
+        catch (error) {
+          if (error.code === 'INVALID_QUERY') throw new ApiError(400, 'INVALID_QUERY', error.message);
+          if (error.code === 'RATE_LIMITED') throw new ApiError(429, 'RATE_LIMITED', error.message);
+          throw new ApiError(503, 'BOUNDARY_SEARCH_UNAVAILABLE', 'Administrative boundary search is temporarily unavailable.');
+        }
+        if (!boundaryCandidateRegistry) throw new ApiError(503, 'BOUNDARY_VERIFICATION_UNAVAILABLE', 'Trusted boundary verification is not configured.');
+        const registered = await Promise.all(result.results.map(async candidate => {
+          const p_candidate = {
+            area_name: candidate.name, display_name: candidate.displayName, source_provider: candidate.sourceProvider,
+            source_id: candidate.sourceId, country: candidate.country, administrative_level: candidate.administrativeLevel,
+            boundary_snapshot: candidate.geometry,
+          };
+          const candidateId = await boundaryCandidateRegistry.registerBookingBoundaryCandidate(p_candidate, identity.id);
+          return { ...candidate, candidateId };
+        }));
+        result = { ...result, results: registered };
+        json(response, 200, success(result, { attribution: '© OpenStreetMap contributors', source: 'Nominatim' }));
+        return;
+      }
+      if (bookingGeofenceAssignmentMatch && ['GET', 'POST'].includes(request.method)) {
+        requireStaff(identity);
+        if (!geofenceApiEnabled || !bookingEngineEnabled) throw new ApiError(503, 'GEOFENCE_DISABLED', 'Booking geofence assignments are not enabled.');
+        const bookingId = bookingGeofenceAssignmentMatch[1];
+        if (!BOOKING_UUID.test(bookingId)) throw new ApiError(400, 'INVALID_ID', 'The booking ID is invalid.');
+        if (request.method === 'GET') {
+          const data = await geofenceRpc('gfleet_booking_geofence_get', { p_booking_id: bookingId }, identity);
+          json(response, 200, success(data.assignment || null));
+          return;
+        }
+        const body = await readJsonBody(request, { maxBytes: 2_000_000 });
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1
+          || typeof body.candidate_id !== 'string' || !BOOKING_UUID.test(body.candidate_id)) {
+          throw new ApiError(400, 'INVALID_BOUNDARY', 'Select a verified administrative boundary result.');
+        }
+        const data = await geofenceRpc('gfleet_booking_geofence_assign', { p_booking_id: bookingId, p_candidate_id: body.candidate_id }, identity);
+        json(response, 201, success(data.assignment || data));
+        return;
+      }
       if (isGeofenceAction) {
         requireStaff(identity);
         if (!geofenceApiEnabled) {
@@ -516,7 +582,9 @@ function createApiServer({ env = process.env, fetchImpl = fetch } = {}) {
       if (url.pathname === '/api/booking-engine/status' && request.method === 'GET') {
         requireStaff(identity);
         const data = await bookingRpc('gfleet_booking_engine_status', {}, identity);
-        json(response, 200, success({ node_enabled: bookingEngineEnabled, database_enabled: data.enabled === true, staff_rpcs_ready: data.staff_rpcs_ready === true, customer_create_ready: data.customer_create_ready === true }));
+        let geofenceStatus = { enabled: false, gps_monitoring_operational: false };
+        try { geofenceStatus = await geofenceRpc('gfleet_booking_geofence_status', {}, identity); } catch { /* missing additive capability preserves legacy pickup behavior */ }
+        json(response, 200, success({ node_enabled: bookingEngineEnabled, database_enabled: data.enabled === true, staff_rpcs_ready: data.staff_rpcs_ready === true, customer_create_ready: data.customer_create_ready === true, geofence_enabled: geofenceStatus.enabled === true, gps_monitoring_operational: geofenceStatus.gps_monitoring_operational === true }));
         return;
       }
       if (url.pathname === '/api/staff/bookings' && request.method === 'GET') {

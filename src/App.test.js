@@ -44,6 +44,7 @@ jest.mock('./services/api', () => ({
 }));
 
 beforeEach(() => {
+  window.history.pushState({}, '', '/');
   verifyAccess.mockResolvedValue({ status: 'authorized', role: 'admin' });
   getVehicles.mockResolvedValue({ success: true, data: [] });
   getFleetLocations.mockResolvedValue({ success: true, data: [] });
@@ -60,6 +61,20 @@ test('shows the login screen first, then the dashboard after signing in', async 
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
   expect(await screen.findByRole('heading', { name: 'Fleet Live Map', level: 1 })).toBeInTheDocument();
+});
+
+test('staff can open the Messages preview from the navigation', async () => {
+  render(<App />);
+  await screen.findByRole('button', { name: 'Sign in' });
+  await userEvent.type(screen.getByLabelText('Email'), 'admin@sgt.com');
+  await userEvent.type(screen.getByLabelText('Password'), 'password');
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await screen.findByRole('heading', { name: 'Fleet Live Map', level: 1 });
+
+  await userEvent.click(screen.getByRole('link', { name: 'Messages' }));
+
+  expect(await screen.findByRole('heading', { name: 'Messages' })).toBeInTheDocument();
+  expect(screen.getByText('Demo / Preview')).toBeInTheDocument();
 });
 
 test('linked customer identities cannot enter the staff dashboard', async () => {

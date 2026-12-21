@@ -9,9 +9,11 @@ import Drivers from './pages/Drivers';
 import Geofences from './pages/Geofences';
 import Login from './pages/Login';
 import ManageFleets from './pages/ManageFleets';
+import Messages from './pages/Messages';
 import Reports from './pages/Reports';
 import Staff from './pages/Staff';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SosDemoProvider } from './context/SosDemoContext';
 
 function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -26,11 +28,12 @@ function AppContent() {
   if (!isAuthenticated) return <Login />;
 
   return (
-    <Routes>
+    <SosDemoProvider><Routes>
       <Route path="/" element={<MainLayout />}>
         <Route index element={<Dashboard />} />
         <Route path="vehicles" element={<ManageFleets />} />
         <Route path="bookings" element={<Bookings />} />
+        <Route path="messages" element={<Messages />} />
         <Route path="drivers" element={<Drivers />} />
         <Route path="geofences" element={<Geofences />} />
         <Route path="reports" element={<Reports />} />
@@ -39,7 +42,7 @@ function AppContent() {
         <Route path="logs" element={<ActivityLogs />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
-    </Routes>
+    </Routes></SosDemoProvider>
   );
 }
 

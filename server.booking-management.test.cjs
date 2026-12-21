@@ -154,7 +154,8 @@ test('engine status uses a read-only RPC and reports both independent switches',
   const response = await fetch(`${base}/api/booking-engine/status`, { headers: { Authorization: 'Bearer valid' } });
   assert.equal(response.status, 200);
   assert.equal(rpcCalls[0].name, 'gfleet_booking_engine_status');
-  assert.deepEqual((await response.json()).data, { node_enabled: false, database_enabled: false, staff_rpcs_ready: true, customer_create_ready: true });
+  assert.equal(rpcCalls[1].name, 'gfleet_booking_geofence_status');
+  assert.deepEqual((await response.json()).data, { node_enabled: false, database_enabled: false, staff_rpcs_ready: true, customer_create_ready: true, geofence_enabled: false, gps_monitoring_operational: false });
 });
 
 test('an undeployed booking RPC is reported distinctly from a database connection failure', async t => {
@@ -276,6 +277,28 @@ test('booking transaction endpoints stay disabled while customer creation is all
     assert.equal((await response.json()).error.code, 'BOOKING_ENGINE_DISABLED');
   }
   assert.equal(rpcCalls.length, 1);
+});
+
+test('pickup delegates geofence readiness to the transactional booking RPC and returns its safe conflict', async t => {
+  role = 'staff';
+  const calls = [];
+  const pickupFetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/auth/v1/user') return response(200, { id: AUTH_ID });
+    if (parsed.pathname === '/rest/v1/USERS') return response(200, [{ user_id: PROFILE_ID, auth_user_id: AUTH_ID, role, is_active: true }]);
+    if (parsed.pathname === '/rest/v1/rpc/gfleet_booking_pickup') {
+      calls.push(JSON.parse(options.body));
+      return response(400, { code: 'P0001', message: 'GFLEET_GEOFENCE_ASSIGNMENT_MISSING' });
+    }
+    return response(404, {});
+  };
+  const base = await withServer(t, {}, pickupFetch);
+  const result = await fetch(`${base}/api/bookings/${BOOKING_ID}/pickup`, {
+    method: 'POST', headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' }, body: '{}',
+  });
+  assert.equal(result.status, 409);
+  assert.equal((await result.json()).error.code, 'GEOFENCE_REQUIRED');
+  assert.deepEqual(calls, [{ p_booking_id: BOOKING_ID }]);
 });
 
 test('route history uses assigned vehicle and actual rental bounds, sorted by timestamp', async t => {

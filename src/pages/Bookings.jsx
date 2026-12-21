@@ -8,6 +8,7 @@ import {
 import { normalizeBooking, normalizeVehicle } from '../services/normalize';
 import { isDemoMode } from '../services/demoMode';
 import BookingRouteHistory from '../components/bookings/BookingRouteHistory';
+import BookingGeofenceAssignment from '../components/bookings/BookingGeofenceAssignment';
 import './Bookings.css';
 
 const PAGE_SIZE = 50;
@@ -83,6 +84,8 @@ export default function Bookings() {
   const [hasStaffList, setHasStaffList] = useState(true);
   const [statusReady, setStatusReady] = useState(false);
   const [engineEnabled, setEngineEnabled] = useState(false);
+  const [geofenceEnabled, setGeofenceEnabled] = useState(false);
+  const [gpsMonitoringOperational, setGpsMonitoringOperational] = useState(false);
   const [customerCreateReady, setCustomerCreateReady] = useState(false);
   const [engineMessage, setEngineMessage] = useState('Booking transactions are disabled until the booking engine is enabled.');
   const [vehicles, setVehicles] = useState([]);
@@ -91,6 +94,8 @@ export default function Bookings() {
   const [selected, setSelected] = useState(null);
   const [details, setDetails] = useState(null);
   const [detailsError, setDetailsError] = useState('');
+  const [geofenceReady, setGeofenceReady] = useState(false);
+  const [geofencePanelOpen, setGeofencePanelOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
@@ -118,6 +123,7 @@ export default function Bookings() {
   const tabRefs = useRef({});
   const closeButtonRef = useRef(null);
   const returnFocusRef = useRef(null);
+  const reportGeofenceReadiness = useCallback(ready => setGeofenceReady(ready), []);
 
   useEffect(() => {
     window.sessionStorage.setItem('gfleet-bookings-view', JSON.stringify({ tab, search, historyStatus, dateFrom, dateTo, customerFilter, vehicleFilter, page }));
@@ -157,6 +163,8 @@ export default function Bookings() {
     if (result.success) {
       setStatusReady(result.data?.staff_rpcs_ready === true);
       setCustomerCreateReady(result.data?.customer_create_ready === true);
+      setGeofenceEnabled(result.data?.geofence_enabled === true);
+      setGpsMonitoringOperational(result.data?.gps_monitoring_operational === true);
       const nodeEnabled = result.data?.node_enabled === true;
       const databaseEnabled = result.data?.database_enabled === true;
       const staffRpcsReady = result.data?.staff_rpcs_ready === true;
@@ -172,6 +180,8 @@ export default function Bookings() {
       setStatusReady(false);
       setCustomerCreateReady(false);
       setEngineEnabled(false);
+      setGeofenceEnabled(false);
+      setGpsMonitoringOperational(false);
       setEngineMessage(`${result.error?.message || 'Booking engine status is unavailable.'} Booking transactions remain disabled; staff booking reads remain available.`);
     }
   }, []);
@@ -210,13 +220,19 @@ export default function Bookings() {
     setError(fallbackError?.message || result.error?.message || 'Bookings could not be loaded.');
   }, [tab, hasStaffList, filters, page, effectiveStatus]);
 
-  useEffect(() => { refreshStatus(); }, [refreshStatus]);
+  useEffect(() => {
+    refreshStatus();
+    const timer = window.setInterval(refreshStatus, 30000);
+    return () => window.clearInterval(timer);
+  }, [refreshStatus]);
   useEffect(() => { getVehicles().then(result => { if (result.success && Array.isArray(result.data)) setVehicles(result.data.map(normalizeVehicle)); }); }, []);
   useEffect(() => { refreshRows(); }, [refreshRows]);
 
   useEffect(() => {
     if (!selected) { setDetails(null); setDetailsError(''); return; }
     let live = true;
+    setGeofenceReady(false);
+    setGeofencePanelOpen(false);
     setDetails(null);
     setDetailsError('');
     getStaffBookingDetails(selected.id).then(result => {
@@ -367,12 +383,13 @@ export default function Bookings() {
         {loadState === 'loading' && <p role="status" className="booking-state">Loading bookings…</p>}
         {loadState === 'error' && <p role="alert" className="booking-error">{error}</p>}
         {loadState === 'loaded' && visibleRows.length === 0 && <p role="status" className="booking-state">No bookings match these filters on this page.</p>}
-        {loadState === 'loaded' && visibleRows.length > 0 && <div className="booking-table-wrap"><table className="booking-table"><thead><tr><th>Booking</th><th>Customer</th><th>Vehicle</th><th>Rental dates</th><th>Amount</th><th>Status</th><th><span className="sr-only">Details</span></th></tr></thead><tbody>{visibleRows.map(row => <tr key={row.id}><td>{row.id}</td><td>{row.customer || 'Customer details unavailable'}</td><td>{row.vehicleName || 'Vehicle details unavailable'}{row.vehiclePlate ? ` · ${row.vehiclePlate}` : ''}</td><td>{localDate(row.start)} – {localDate(row.end)}</td><td>{row.totalAmount == null ? 'Not provided' : `₱${Number(row.totalAmount).toLocaleString('en-PH')}`}</td><td><span className={`booking-status-badge status-${row.status}`}>{bookingStatus(row)}</span>{isOverdue(row) && <span className="booking-overdue">Overdue</span>}</td><td><button type="button" className="booking-link-button" onClick={event => { returnFocusRef.current = event.currentTarget; setSelected(row); setActionError(''); setReason(''); setCancelReason(''); }}>View</button></td></tr>)}</tbody></table></div>}
+        {loadState === 'loaded' && visibleRows.length > 0 && <div className="booking-table-wrap"><table className="booking-table"><thead><tr><th>Booking</th><th>Customer</th><th>Vehicle</th><th>Rental dates</th><th>Amount</th><th>Status</th><th><span className="sr-only">Details and geofence</span></th></tr></thead><tbody>{visibleRows.map(row => <tr key={row.id}><td>{row.id}</td><td>{row.customer || 'Customer details unavailable'}</td><td>{row.vehicleName || 'Vehicle details unavailable'}{row.vehiclePlate ? ` · ${row.vehiclePlate}` : ''}</td><td>{localDate(row.start)} – {localDate(row.end)}</td><td>{row.totalAmount == null ? 'Not provided' : `₱${Number(row.totalAmount).toLocaleString('en-PH')}`}</td><td><span className={`booking-status-badge status-${row.status}`}>{bookingStatus(row)}</span>{isOverdue(row) && <span className="booking-overdue">Overdue</span>}</td><td className="booking-row-actions"><button type="button" className="booking-link-button" onClick={event => { returnFocusRef.current = event.currentTarget; setSelected(row); setActionError(''); setReason(''); setCancelReason(''); }}>View</button>{tab === 'confirmed' && <button type="button" className="booking-link-button" onClick={event => { returnFocusRef.current = event.currentTarget; setSelected(row); setGeofencePanelOpen(true); setActionError(''); }}>Set Geofence</button>}</td></tr>)}</tbody></table></div>}
         <div className="bookings-pagination"><span>{total === null ? `Showing page ${page + 1}${rows.length === PAGE_SIZE ? ' · more results may be available' : ''}` : `Showing ${total === 0 ? 0 : page * PAGE_SIZE + 1}–${Math.min(total, (page + 1) * PAGE_SIZE)} of ${total}`}</span><div><button className="booking-secondary" type="button" disabled={!supportsPrevious || loadState === 'loading'} onClick={() => setPage(value => value - 1)}>Previous</button><button className="booking-secondary" type="button" disabled={!supportsNext || loadState === 'loading'} onClick={() => setPage(value => value + 1)}>Next</button></div></div>
       </>}</section>
     {selected && <div className="booking-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null); }}><section className="booking-detail-panel" role="dialog" aria-modal="true" aria-labelledby="booking-detail-title"><header><div><span className="bookings-kicker">BOOKING DETAILS</span><h2 id="booking-detail-title">{selected.id}</h2></div><button ref={closeButtonRef} type="button" className="booking-close" onClick={() => setSelected(null)} aria-label="Close booking details">×</button></header>{detailsError && <p role="status" className="booking-fallback-note">Extended details unavailable: {detailsError}</p>}<dl className="booking-detail-fields"><div><dt>Status</dt><dd>{bookingStatus(currentBooking || selected)}</dd></div><div><dt>Customer</dt><dd>{customer?.name || selected.customer || 'Customer details unavailable'}</dd></div><div><dt>Email</dt><dd>{customer?.email || selected.email || 'Not available'}</dd></div><div><dt>Phone</dt><dd>{customer?.phone_number || selected.phone || 'Not available'}</dd></div><div><dt>Vehicle</dt><dd>{vehicle?.name || selected.vehicleName || 'Vehicle details unavailable'}{(vehicle?.plate_number || selected.vehiclePlate) ? ` · ${vehicle?.plate_number || selected.vehiclePlate}` : ''}</dd></div><div><dt>Scheduled pickup</dt><dd>{localDate(selected.start)}</dd></div><div><dt>Scheduled return</dt><dd>{localDate(selected.end)}</dd></div><div><dt>Actual pickup</dt><dd>{localDate(details?.booking?.actual_pickup_at)}</dd></div><div><dt>Actual return</dt><dd>{localDate(details?.booking?.actual_return_at)}</dd></div><div><dt>Total</dt><dd>{selected.totalAmount == null ? 'Not provided' : `₱${Number(selected.totalAmount).toLocaleString('en-PH')}`}</dd></div><div><dt>Reason</dt><dd>{details?.booking?.rejection_reason || details?.booking?.cancellation_reason || 'Not available'}</dd></div></dl><h3>Status history</h3>{details?.status_history?.length ? <ol className="booking-history-list">{details.status_history.map((item, index) => <li key={`${item.new_status}-${index}`}>{item.previous_status || 'Created'} → {item.new_status}{item.reason ? ` · ${item.reason}` : ''}</li>)}</ol> : <p>Not available</p>}
+      {['approved', 'active', 'completed'].includes(currentStatus) && <BookingGeofenceAssignment booking={details?.booking || selected} openInitially={geofencePanelOpen} onReadinessChange={reportGeofenceReadiness} gpsMonitoringOperational={gpsMonitoringOperational}/>}
       <BookingRouteHistory booking={details?.booking || null}/>
-      {engineEnabled && !isDemoMode && <div className="booking-actions">{currentStatus === 'pending' && <><button type="button" className="booking-primary" disabled={actionBusy} onClick={() => runAction('approve')}>Approve</button><label>Rejection reason<input value={reason} onChange={event => setReason(event.target.value)} /></label><button type="button" className="booking-secondary" disabled={actionBusy || !reason.trim()} onClick={() => runAction('reject')}>Reject</button><label>Cancellation reason (optional)<input value={cancelReason} onChange={event => setCancelReason(event.target.value)} /></label><button type="button" className="booking-secondary" disabled={actionBusy} onClick={() => runAction('cancel')}>Cancel booking</button></>}{currentStatus === 'approved' && <><button type="button" className="booking-primary" disabled={actionBusy} onClick={() => runAction('pickup')}>Record pickup</button><label>Cancellation reason (optional)<input value={cancelReason} onChange={event => setCancelReason(event.target.value)} /></label><button type="button" className="booking-secondary" disabled={actionBusy} onClick={() => runAction('cancel')}>Cancel booking</button></>}{currentStatus === 'active' && <button type="button" className="booking-primary" disabled={actionBusy} onClick={() => runAction('return')}>Record return</button>}</div>}{actionError && <p role="alert" className="booking-error">{actionError}</p>}
+      {engineEnabled && !isDemoMode && <div className="booking-actions">{currentStatus === 'pending' && <><button type="button" className="booking-primary" disabled={actionBusy} onClick={() => runAction('approve')}>Approve</button><label>Rejection reason<input value={reason} onChange={event => setReason(event.target.value)} /></label><button type="button" className="booking-secondary" disabled={actionBusy || !reason.trim()} onClick={() => runAction('reject')}>Reject</button><label>Cancellation reason (optional)<input value={cancelReason} onChange={event => setCancelReason(event.target.value)} /></label><button type="button" className="booking-secondary" disabled={actionBusy} onClick={() => runAction('cancel')}>Cancel booking</button></>}{currentStatus === 'approved' && <><button type="button" className="booking-primary" disabled={actionBusy || (geofenceEnabled && !geofenceReady)} onClick={() => runAction('pickup')}>Record pickup</button>{geofenceEnabled && !geofenceReady && <p className="booking-geofence-pickup-note">Set a booking geofence before recording pickup.</p>}<label>Cancellation reason (optional)<input value={cancelReason} onChange={event => setCancelReason(event.target.value)} /></label><button type="button" className="booking-secondary" disabled={actionBusy} onClick={() => runAction('cancel')}>Cancel booking</button></>}{currentStatus === 'active' && <button type="button" className="booking-primary" disabled={actionBusy} onClick={() => runAction('return')}>Record return</button>}</div>}{actionError && <p role="alert" className="booking-error">{actionError}</p>}
       </section></div>}
   </main>;
 }

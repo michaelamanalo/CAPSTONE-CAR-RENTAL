@@ -48,6 +48,21 @@ export function getStaffBookingDetails(id) {
   return requestJson(`/api/staff/bookings/${encodeURIComponent(id)}`);
 }
 
+export function searchBookingGeofenceBoundaries(query) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Boundary search is unavailable in demo mode.' } });
+  return requestJson(`/api/geofence-boundaries/search?${queryString({ q: query })}`);
+}
+
+export function getBookingGeofenceAssignment(id) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Booking geofences are unavailable in demo mode.' } });
+  return requestJson(`/api/bookings/${encodeURIComponent(id)}/geofence-assignment`);
+}
+
+export function assignBookingGeofence(id, assignment) {
+  if (isDemoMode) return Promise.resolve({ success: false, error: { code: 'DEMO_READ_ONLY', message: 'Booking geofences cannot be changed in demo mode.' } });
+  return requestJsonWithOptions(`/api/bookings/${encodeURIComponent(id)}/geofence-assignment`, { method: 'POST', body: assignment });
+}
+
 export function getBookingRouteHistory(id, { limit = 500, offset = 0 } = {}) {
   if (isDemoMode) return Promise.resolve({ success: true, data: { points: [], total_count: 0, has_more: false, source: 'Demo records have no GPS history.' } });
   return requestJson(`/api/bookings/${encodeURIComponent(id)}/route-history?${queryString({ limit, offset })}`);

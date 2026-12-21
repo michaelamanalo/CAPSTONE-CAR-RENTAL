@@ -6,6 +6,7 @@ import { isDemoMode } from '../services/demoMode';
 import { acknowledgeGeofenceIncident } from '../services/api';
 import DataState from '../components/DataState';
 import PageHeader from '../components/PageHeader';
+import SosDemoAlert from '../components/SosDemoAlert';
 import './Alerts.css';
 
 const TYPE_LABEL = {
@@ -112,6 +113,7 @@ export default function Alerts() {
     return (
       <>
         <PageHeader eyebrow={today + ' · MALAYBALAY CITY'} title="Alerts" description="Open an alert to view renter contact details and the vehicle's last known location." />
+        <SosDemoAlert />
         <DataState status="loading" />
       </>
     );
@@ -120,6 +122,7 @@ export default function Alerts() {
   return (
     <>
       <PageHeader eyebrow={today + ' · MALAYBALAY CITY'} title="Alerts" description="Open an alert to view renter contact details and the vehicle's last known location." />
+      <SosDemoAlert />
       {snapshot.error && <p className="alerts-source-warning" role="status">Some fleet data could not be loaded: {snapshot.error}</p>}
       <section className="alerts-card" aria-labelledby="active-alerts-title">
         <header className="alerts-card-heading">

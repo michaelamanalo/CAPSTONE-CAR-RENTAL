@@ -4,22 +4,36 @@ const { createApiServer } = require('./server');
 
 const authId = '123e4567-e89b-42d3-a456-426614174000';
 const profileId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const stagingServiceJwt = `header.${Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url')}.signature`;
 const vehicleId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const geofenceId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const geometry = { type: 'circle', kind: 'permitted', center: { latitude: 8.15, longitude: 125.12 }, radiusMeters: 100 };
 
 function reply(status, data) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 
-async function fixture({ apiEnabled = true, mode = 'staging', role = 'staff', active = true, upstreamError = null } = {}, callback) {
+async function fixture({ apiEnabled = true, boundaryEnabled = false, bookingEngineEnabled = false, mode = 'staging', role = 'staff', active = true, upstreamError = null, candidateRows = new Map() } = {}, callback) {
   const rpcCalls = [];
+  const providerCalls = [];
   const env = {
     SUPABASE_URL: 'https://example.supabase.co',
     SUPABASE_ANON_KEY: 'public-key',
     GFLEET_GEOFENCE_API_ENABLED: apiEnabled ? 'true' : 'false',
+    GFLEET_BOUNDARY_SEARCH_ENABLED: boundaryEnabled ? 'true' : 'false',
+    GFLEET_BOUNDARY_SEARCH_URL: 'https://nominatim.openstreetmap.org/search',
+    GFLEET_BOUNDARY_USER_AGENT: 'G-FLEET test boundary selector (contact: ops@example.test)',
+    BOOKING_ENGINE_ENABLED: bookingEngineEnabled ? 'true' : 'false',
     GFLEET_ENV: mode,
     GFLEET_STAGING_PROJECT_REF: 'example',
+    GFLEET_STAGING_SERVICE_ROLE_JWT: stagingServiceJwt,
   };
   const fetchImpl = async (url, options = {}) => {
+    if (new URL(url).hostname === 'nominatim.openstreetmap.org') {
+      providerCalls.push({ url: new URL(url), options });
+      return reply(200, { type: 'FeatureCollection', features: [{
+        type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[124, 7], [125, 7], [125, 8], [124, 7]]] },
+        properties: { osm_type: 'relation', osm_id: 48393, category: 'boundary', type: 'administrative', name: 'Bukidnon', display_name: 'Bukidnon, Northern Mindanao, Philippines', address: { province: 'Bukidnon', country: 'Philippines' }, extratags: { admin_level: '4' } },
+      }] });
+    }
     const pathname = new URL(url).pathname;
     if (pathname === '/auth/v1/user') {
       return options.headers.Authorization === 'Bearer valid' ? reply(200, { id: authId }) : reply(401, {});
@@ -30,6 +44,17 @@ async function fixture({ apiEnabled = true, mode = 'staging', role = 'staff', ac
     if (pathname.startsWith('/rest/v1/rpc/')) {
       rpcCalls.push({ name: pathname.split('/').pop(), body: JSON.parse(options.body), headers: options.headers });
       if (upstreamError) return reply(400, upstreamError);
+      if (pathname.endsWith('gfleet_booking_boundary_candidate_register')) {
+        const input = JSON.parse(options.body);
+        const candidateId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+        candidateRows.set(candidateId, { createdBy: input.p_created_by, candidate: input.p_candidate });
+        return reply(200, { candidate_id: candidateId });
+      }
+      if (pathname.endsWith('gfleet_booking_geofence_assign')) {
+        const input = JSON.parse(options.body);
+        const candidate = candidateRows.get(input.p_candidate_id);
+        if (!candidate || candidate.createdBy !== profileId) return reply(400, { message: 'GFLEET_BOUNDARY_CANDIDATE_INVALID' });
+      }
       if (pathname.endsWith('gfleet_geofence_incident_list')) return reply(200, { alerts: [{
         alert_id: geofenceId, vehicle_id: vehicleId, geofence_id: geofenceId,
         alert_type: 'geofence', status: 'open', occurred_at: '2026-12-02T00:00:00Z',
@@ -48,9 +73,71 @@ async function fixture({ apiEnabled = true, mode = 'staging', role = 'staff', ac
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     return fetch(base + path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   };
-  try { await callback({ request, rpcCalls }); }
+  try { await callback({ request, rpcCalls, providerCalls }); }
   finally { await new Promise(resolve => server.close(resolve)); }
 }
+
+test('boundary search is staff-only, submit-driven, and requests full OSM administrative geometry', async () => {
+  await fixture({ boundaryEnabled: true }, async ({ request, providerCalls }) => {
+    const response = await request('/api/geofence-boundaries/search?q=Bukidnon%2C%20Philippines');
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.data.results[0].sourceId, 'relation/48393');
+    assert.equal(payload.data.results[0].candidateId, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+    assert.equal(payload.data.results[0].geometry.type, 'Polygon');
+    assert.equal(providerCalls[0].url.searchParams.get('polygon_geojson'), '1');
+    assert.equal(providerCalls[0].url.searchParams.has('limit'), true);
+    assert.equal(providerCalls[0].options.headers['User-Agent'], 'G-FLEET test boundary selector (contact: ops@example.test)');
+    assert.equal((await request('/api/geofence-boundaries/search?q=Bukidnon', 'GET', undefined, null)).status, 401);
+    assert.equal(providerCalls.length, 1);
+  });
+});
+
+test('customer users cannot search or assign booking geofences and disabled boundary search stays closed', async () => {
+  await fixture({ boundaryEnabled: true, role: 'customer' }, async ({ request, providerCalls, rpcCalls }) => {
+    assert.equal((await request('/api/geofence-boundaries/search?q=Bukidnon')).status, 403);
+    assert.equal((await request(`/api/bookings/${vehicleId}/geofence-assignment`, 'POST', { area_name: 'Bukidnon' })).status, 403);
+    assert.equal(providerCalls.length, 0);
+    assert.equal(rpcCalls.length, 0);
+  });
+  await fixture({ boundaryEnabled: false }, async ({ request, providerCalls }) => {
+    assert.equal((await request('/api/geofence-boundaries/search?q=Bukidnon')).status, 503);
+    assert.equal(providerCalls.length, 0);
+  });
+});
+
+test('staff assignment uses a trusted candidate ID and rejects client-supplied geometry', async () => {
+  await fixture({ bookingEngineEnabled: true, boundaryEnabled: true }, async ({ request, rpcCalls }) => {
+    await request('/api/geofence-boundaries/search?q=Bukidnon');
+    const response = await request(`/api/bookings/${vehicleId}/geofence-assignment`, 'POST', {
+      candidate_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(rpcCalls.find(call => call.name === 'gfleet_booking_geofence_assign').body, { p_booking_id: vehicleId, p_candidate_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' });
+    const candidateRegistration = rpcCalls.find(call => call.name === 'gfleet_booking_boundary_candidate_register');
+    assert.equal(candidateRegistration.headers.Authorization, `Bearer ${stagingServiceJwt}`);
+    assert.equal(candidateRegistration.body.p_created_by, profileId);
+    assert.equal((await request(`/api/bookings/${vehicleId}/geofence-assignment`, 'POST', {
+      candidate_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', geometry: { type: 'Polygon', coordinates: [] },
+    })).status, 400);
+  });
+});
+
+test('database-verified candidate IDs remain assignable across API instances', async () => {
+  let candidateId;
+  const sharedDatabaseCandidates = new Map();
+  await fixture({ bookingEngineEnabled: true, boundaryEnabled: true, candidateRows: sharedDatabaseCandidates }, async ({ request }) => {
+    const response = await request('/api/geofence-boundaries/search?q=Bukidnon');
+    assert.equal(response.status, 200);
+    candidateId = (await response.json()).data.results[0].candidateId;
+  });
+  await fixture({ bookingEngineEnabled: true, candidateRows: sharedDatabaseCandidates }, async ({ request, rpcCalls }) => {
+    const response = await request(`/api/bookings/${vehicleId}/geofence-assignment`, 'POST', { candidate_id: candidateId });
+    assert.equal(response.status, 201);
+    assert.deepEqual(rpcCalls.find(call => call.name === 'gfleet_booking_geofence_assign').body,
+      { p_booking_id: vehicleId, p_candidate_id: candidateId });
+  });
+});
 
 test('geofence API remains disabled by default even with valid staff token', async () => {
   await fixture({ apiEnabled: false }, async ({ request, rpcCalls }) => {

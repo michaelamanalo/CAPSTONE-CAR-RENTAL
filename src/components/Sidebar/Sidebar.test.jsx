@@ -12,3 +12,10 @@ test('places Bookings immediately after Vehicles and marks its route active', ()
   expect(names.indexOf('Bookings')).toBe(names.indexOf('Vehicles') + 1);
   expect(screen.getByRole('link', { name: 'Bookings' })).toHaveClass('sidebar-link--active');
 });
+
+test('offers a Messages route in the staff navigation', () => {
+  render(<MemoryRouter initialEntries={['/messages']}><Sidebar /></MemoryRouter>);
+
+  expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute('href', '/messages');
+  expect(screen.getByRole('link', { name: 'Messages' })).toHaveClass('sidebar-link--active');
+});

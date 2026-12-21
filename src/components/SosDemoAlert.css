@@ -1,0 +1,21 @@
+.sos-demo-panel { margin:0 0 18px; overflow:hidden; border:1px solid #c63a3f; border-radius:11px; background:#fff; box-shadow:0 5px 18px rgba(164,38,43,.12); }
+.sos-demo-panel-heading { display:flex; align-items:center; gap:14px; padding:17px 20px; color:#fff; background:#a9232b; }
+.sos-demo-icon { display:grid; width:48px; height:48px; flex:0 0 auto; place-items:center; border:2px solid rgba(255,255,255,.88); border-radius:50%; font-size:15px; font-weight:900; }
+.sos-demo-kicker { font-size:12px; font-weight:800; letter-spacing:.1em; }
+.sos-demo-panel-heading h2 { margin:3px 0; font-size:23px; }
+.sos-demo-panel-heading p { margin:0; font-size:14px; }
+.sos-demo-empty,.sos-demo-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 20px; }
+.sos-demo-empty p { margin:0; color:#526268; }
+.sos-demo-panel button,.sos-demo-actions a { display:inline-flex; min-height:39px; align-items:center; justify-content:center; padding:0 13px; border:1px solid #ad2e34; border-radius:6px; color:#fff; background:#b93138; font:inherit; font-size:14px; font-weight:700; text-decoration:none; cursor:pointer; }
+.sos-demo-details { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:13px; padding:16px 20px 9px; }
+.sos-demo-details div { min-width:0; }
+.sos-demo-details span { display:block; margin-bottom:4px; color:#687982; font-size:13px; }
+.sos-demo-details strong { color:#293b42; font-size:15px; overflow-wrap:anywhere; }
+.sos-demo-description { margin:5px 20px 13px; color:#526268; font-size:14px; }
+.sos-demo-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; padding:0 20px 10px; }
+.sos-demo-panel button.sos-demo-secondary { border-color:#d2dce1; color:#344a56; background:#fff; }
+.sos-demo-ack { padding:8px 10px; border-radius:5px; color:#226b49; background:#e9f6ee; font-size:14px; }
+.sos-demo-sound-status { margin:0 20px; color:#566770; font-size:13px; }
+.sos-demo-controls { justify-content:flex-start; border-top:1px solid #f0e2e2; }
+@media(max-width:760px) { .sos-demo-details { grid-template-columns:repeat(2,minmax(0,1fr)); } .sos-demo-empty,.sos-demo-controls { align-items:flex-start; flex-direction:column; } .sos-demo-actions { align-items:stretch; flex-direction:column; } .sos-demo-actions>* { width:100%; } }
+@media(prefers-reduced-motion:reduce) { .sos-demo-panel * { scroll-behavior:auto; animation:none!important; transition:none!important; } }
